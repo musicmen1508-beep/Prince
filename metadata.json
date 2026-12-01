@@ -1,0 +1,6 @@
+{
+  "name": "Knight & Princess: Jewel of Persia",
+  "description": "AAA Persian night palace 2D action platformer with jewel-crafted WebGL visuals, boss dragon battle, combo slow-motion, mystical Web Audio, and RU/EN localization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
