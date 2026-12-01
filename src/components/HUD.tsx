@@ -1,8 +1,8 @@
-import { Ban, Clock, DoorOpen, Flame, Hourglass, KeyRound, Pause, RotateCcw, Shield, Sparkles, Sword, Volume2, VolumeX } from 'lucide-react';
+import { Ban, Clock, DoorOpen, Flame, Hourglass, KeyRound, Pause, RotateCcw, Shield, Snowflake, Sparkles, Sword, Volume2, VolumeX, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { getCampaignLevel } from '../game/campaignData';
 import { Translations } from '../game/i18n';
-import { GameBanner, GameSnapshot, Lang } from '../game/types';
+import { GameBanner, GameSnapshot, Lang, MagicCardKind } from '../game/types';
 import { KnightPortrait, PrincessPortrait } from './CharacterPortrait';
 
 interface HUDProps {
@@ -16,6 +16,7 @@ interface HUDProps {
   onPause: () => void;
   onToggleSheathe: () => void;
   onInteractArch: () => void;
+  onCastMagic: (kind: MagicCardKind) => void;
 }
 
 const BANNER_COLORS: Record<GameBanner['kind'], string> = {
@@ -45,6 +46,7 @@ export function HUD({
   onPause,
   onToggleSheathe,
   onInteractArch,
+  onCastMagic,
 }: HUDProps) {
   const {
     mode,
@@ -78,6 +80,7 @@ export function HUD({
     bossHp,
     bossMaxHp,
     bossPhase,
+    magicCards,
   } = snapshot;
 
   const bp = mode === 'campaign' ? getCampaignLevel(campaignLevel) : undefined;
@@ -213,6 +216,66 @@ export function HUD({
               )}
             </div>
           )}
+
+          {/* Compact Magic Cards Bar (1-4) */}
+          <div className="flex flex-wrap items-center gap-1.5 px-0.5 text-[11px] font-bold tabular-nums">
+            {(
+              [
+                {
+                  kind: 'fire_wave' as MagicCardKind,
+                  hotkey: '1',
+                  label: t.magicFireWave,
+                  icon: Flame,
+                  activeClass: 'border-orange-400/55 bg-orange-950/75 text-orange-200 hover:border-orange-300',
+                  iconClass: 'text-orange-400',
+                },
+                {
+                  kind: 'frost_nova' as MagicCardKind,
+                  hotkey: '2',
+                  label: t.magicFrostNova,
+                  icon: Snowflake,
+                  activeClass: 'border-sky-400/55 bg-sky-950/75 text-sky-200 hover:border-sky-300',
+                  iconClass: 'text-sky-300',
+                },
+                {
+                  kind: 'sand_slow' as MagicCardKind,
+                  hotkey: '3',
+                  label: t.magicSandSlow,
+                  icon: Hourglass,
+                  activeClass: 'border-amber-400/55 bg-amber-950/75 text-amber-200 hover:border-amber-300',
+                  iconClass: 'text-amber-300',
+                },
+                {
+                  kind: 'lightning' as MagicCardKind,
+                  hotkey: '4',
+                  label: t.magicLightning,
+                  icon: Zap,
+                  activeClass: 'border-violet-400/55 bg-violet-950/75 text-violet-200 hover:border-violet-300',
+                  iconClass: 'text-violet-300',
+                },
+              ] as const
+            ).map((card) => {
+              const count = magicCards?.[card.kind] ?? 0;
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.kind}
+                  type="button"
+                  onClick={() => onCastMagic(card.kind)}
+                  title={`${card.hotkey}: ${card.label}`}
+                  className={`pointer-events-auto inline-flex items-center gap-1 rounded-lg px-2 py-0.5 border transition-all cursor-pointer ${
+                    count > 0
+                      ? card.activeClass
+                      : 'border-slate-600/35 bg-[#120b24]/60 text-slate-400/70 opacity-65 hover:opacity-90'
+                  }`}
+                >
+                  <span className="text-[10px] opacity-75">{card.hotkey}</span>
+                  <Icon className={`w-3 h-3 ${count > 0 ? card.iconClass : 'text-slate-500'}`} />
+                  <span>{count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Center: Campaign Level Progress OR Arcade Progress Track OR Boss Health Bar */}

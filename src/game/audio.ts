@@ -523,6 +523,39 @@ class SoundEngine {
     this.playNoise(0.08, 1400, 1.5, 0.18, 400);
     this.playTone(320, 130, 0.11, 'triangle', 0.16);
   }
+
+  public playSackRustle(): void {
+    this.init();
+    this.playNoise(0.24, 980, 1.1, 0.22, 340);
+    this.playTone(185, 110, 0.14, 'triangle', 0.12);
+  }
+
+  public playGearUnlock(): void {
+    this.init();
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+      this.playTone(f, f * 1.02, i === 4 ? 0.5 : 0.2, 'triangle', 0.2, i * 0.065);
+    });
+  }
+
+  public playMagicCast(kind: 'fire_wave' | 'frost_nova' | 'sand_slow' | 'lightning'): void {
+    this.init();
+    if (kind === 'fire_wave') {
+      this.playNoise(0.32, 1350, 1.4, 0.28, 320);
+      this.playTone(320, 140, 0.28, 'sawtooth', 0.2);
+    } else if (kind === 'frost_nova') {
+      [987.77, 1318.51, 1760].forEach((f, i) => {
+        this.playTone(f, f * 1.06, 0.34, 'sine', 0.16, i * 0.035);
+      });
+      this.playNoise(0.22, 3600, 3.0, 0.16, 1500);
+    } else if (kind === 'sand_slow') {
+      this.playTone(620, 210, 0.42, 'sine', 0.22);
+      this.playNoise(0.34, 850, 1.6, 0.16, 220);
+    } else {
+      this.playNoise(0.26, 2800, 1.1, 0.32, 420);
+      this.playTone(1480, 180, 0.22, 'sawtooth', 0.24);
+      this.playTone(980, 90, 0.26, 'square', 0.14, 0.03);
+    }
+  }
 }
 
 export const soundEngine = new SoundEngine();

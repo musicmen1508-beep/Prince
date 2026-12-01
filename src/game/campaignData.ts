@@ -3,12 +3,18 @@ import {
   BatColor,
   CampaignProgress,
   CritterKind,
+  CritterOrigin,
   DragonBreed,
   GargoyleColor,
   GuardColor,
   KeyType,
+  KnightOutfit,
+  MagicCardKind,
   PotionKind,
   RelicUnlockType,
+  ShieldStyle,
+  SpecialChestSpec,
+  SwordStyle,
 } from './types';
 
 const CAMPAIGN_STORAGE_KEY = 'kp_campaign_v1';
@@ -21,12 +27,23 @@ export const DEFAULT_CAMPAIGN_PROGRESS: CampaignProgress = {
   totalCampaignScore: 0,
   totalCampaignTimeSec: 0,
   seenChapterIntros: [],
+  unlockedOutfits: ['royal'],
+  unlockedSwords: ['royal'],
+  unlockedShields: ['oak'],
+  equippedOutfit: 'royal',
+  equippedSword: 'royal',
+  equippedShield: 'oak',
+  magicCards: { fire_wave: 1, frost_nova: 0, sand_slow: 0, lightning: 0 },
 };
+
+const VALID_OUTFITS: KnightOutfit[] = ['royal', 'crimson', 'emerald', 'sultan'];
+const VALID_SWORDS: SwordStyle[] = ['royal', 'scimitar', 'flame', 'dawn'];
+const VALID_SHIELDS: ShieldStyle[] = ['oak', 'sapphire', 'silver', 'aegis'];
 
 export function loadCampaignProgress(): CampaignProgress {
   try {
     const raw = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CAMPAIGN_PROGRESS };
+    if (!raw) return { ...DEFAULT_CAMPAIGN_PROGRESS, magicCards: { ...DEFAULT_CAMPAIGN_PROGRESS.magicCards! } };
     const parsed = JSON.parse(raw) as Partial<CampaignProgress>;
     const unlocked = Math.max(1, Math.min(120, Number(parsed.unlockedLevel) || 1));
     const completed = Array.isArray(parsed.completedLevels)
@@ -35,6 +52,43 @@ export function loadCampaignProgress(): CampaignProgress {
     const seen = Array.isArray(parsed.seenChapterIntros)
       ? parsed.seenChapterIntros.filter((n) => Number.isInteger(n) && n >= 1 && n <= 12)
       : [];
+    const unlockedOutfits = Array.from(
+      new Set<KnightOutfit>([
+        'royal',
+        ...(Array.isArray(parsed.unlockedOutfits)
+          ? parsed.unlockedOutfits.filter((o): o is KnightOutfit => VALID_OUTFITS.includes(o))
+          : []),
+      ])
+    );
+    const unlockedSwords = Array.from(
+      new Set<SwordStyle>([
+        'royal',
+        ...(Array.isArray(parsed.unlockedSwords)
+          ? parsed.unlockedSwords.filter((s): s is SwordStyle => VALID_SWORDS.includes(s))
+          : []),
+      ])
+    );
+    const unlockedShields = Array.from(
+      new Set<ShieldStyle>([
+        'oak',
+        ...(Array.isArray(parsed.unlockedShields)
+          ? parsed.unlockedShields.filter((sh): sh is ShieldStyle => VALID_SHIELDS.includes(sh))
+          : []),
+      ])
+    );
+    const equippedOutfit =
+      parsed.equippedOutfit && unlockedOutfits.includes(parsed.equippedOutfit) ? parsed.equippedOutfit : 'royal';
+    const equippedSword =
+      parsed.equippedSword && unlockedSwords.includes(parsed.equippedSword) ? parsed.equippedSword : 'royal';
+    const equippedShield =
+      parsed.equippedShield && unlockedShields.includes(parsed.equippedShield) ? parsed.equippedShield : 'oak';
+    const mc = parsed.magicCards ?? DEFAULT_CAMPAIGN_PROGRESS.magicCards!;
+    const magicCards: Record<MagicCardKind, number> = {
+      fire_wave: Math.max(0, Math.min(9, Number(mc.fire_wave ?? 1))),
+      frost_nova: Math.max(0, Math.min(9, Number(mc.frost_nova ?? 0))),
+      sand_slow: Math.max(0, Math.min(9, Number(mc.sand_slow ?? 0))),
+      lightning: Math.max(0, Math.min(9, Number(mc.lightning ?? 0))),
+    };
     return {
       unlockedLevel: unlocked,
       completedLevels: Array.from(new Set(completed)).sort((a, b) => a - b),
@@ -43,9 +97,16 @@ export function loadCampaignProgress(): CampaignProgress {
       totalCampaignScore: Math.max(0, Number(parsed.totalCampaignScore) || 0),
       totalCampaignTimeSec: Math.max(0, Number(parsed.totalCampaignTimeSec) || 0),
       seenChapterIntros: Array.from(new Set(seen)).sort((a, b) => a - b),
+      unlockedOutfits,
+      unlockedSwords,
+      unlockedShields,
+      equippedOutfit,
+      equippedSword,
+      equippedShield,
+      magicCards,
     };
   } catch {
-    return { ...DEFAULT_CAMPAIGN_PROGRESS };
+    return { ...DEFAULT_CAMPAIGN_PROGRESS, magicCards: { ...DEFAULT_CAMPAIGN_PROGRESS.magicCards! } };
   }
 }
 
@@ -263,6 +324,8 @@ export interface SecretArchSpec {
   coveredByWall?: boolean;
   reward: 'crystal' | 'heal' | 'maxhp' | 'chest';
   coins?: number;
+  moonWindowBat?: boolean;
+  specialChest?: Omit<SpecialChestSpec, 'x' | 'y'>;
 }
 
 export interface CritterSpec {
@@ -273,6 +336,7 @@ export interface CritterSpec {
   maxX: number;
   ambush?: boolean;
   dropY?: number;
+  origin?: CritterOrigin;
 }
 
 export interface CampaignLevelBlueprint {
@@ -324,6 +388,7 @@ export interface CampaignLevelBlueprint {
   gargoyles: { x: number; y: number; color: GargoyleColor }[];
   keys: { x: number; y: number; type: KeyType }[];
   chests: { x: number; y: number; type: 'simple' | KeyType }[];
+  specialChests?: SpecialChestSpec[];
   coins: [number, number][];
   exitGate: { x: number; y: number; requiresKey?: KeyType };
 }
@@ -429,7 +494,15 @@ export const CHAPTER_1_LEVELS: CampaignLevelBlueprint[] = [
       { x: 1220, y: G - 145, kind: 'heal' },
     ],
     secretArches: [
-      { id: 'arch_2', x: 240, y: G, coveredByWall: false, reward: 'crystal', coins: 7 },
+      {
+        id: 'arch_2',
+        x: 240,
+        y: G,
+        coveredByWall: false,
+        reward: 'crystal',
+        coins: 7,
+        specialChest: { kind: 'magic', magicCard: 'fire_wave' },
+      },
     ],
     swordPickup: { x: 1030, y: G - 28 },
     guards: [
@@ -438,8 +511,8 @@ export const CHAPTER_1_LEVELS: CampaignLevelBlueprint[] = [
     ],
     bats: [],
     critters: [
-      { kind: 'snake', x: 470, y: G - 21, minX: 350, maxX: 590 },
-      { kind: 'scorpion', x: 1210, y: G - 21, minX: 1080, maxX: 1330 },
+      { kind: 'snake', x: 470, y: G - 21, minX: 350, maxX: 590, origin: 'wall_hole', ambush: true },
+      { kind: 'scorpion', x: 1210, y: G - 21, minX: 1080, maxX: 1330, origin: 'sacks', ambush: true },
     ],
     dragons: [],
     gargoyles: [],
@@ -519,7 +592,18 @@ export const CHAPTER_1_LEVELS: CampaignLevelBlueprint[] = [
       [2040, G - 45],
     ],
     secretWalls: [{ x: 185, y: G, h: 120, reward: 'crystal' }],
-    secretArches: [{ id: 'arch_3', x: 185, y: G, coveredByWall: true, reward: 'crystal', coins: 8 }],
+    secretArches: [
+      {
+        id: 'arch_3',
+        x: 185,
+        y: G,
+        coveredByWall: true,
+        reward: 'crystal',
+        coins: 8,
+        moonWindowBat: true,
+        specialChest: { kind: 'armory', gearCategory: 'sword', gearId: 'scimitar' },
+      },
+    ],
     exitGate: { x: 2320, y: G },
   },
 
@@ -573,11 +657,12 @@ export const CHAPTER_1_LEVELS: CampaignLevelBlueprint[] = [
       { x: 2020, y: G - 48, minX: 1860, maxX: 2170, color: 'turquoise' },
     ],
     bats: [{ x: 1150, y: G - 200, color: 'violet' }],
-    critters: [{ kind: 'snake', x: 490, y: G - 21, minX: 410, maxX: 600 }],
+    critters: [{ kind: 'snake', x: 490, y: G - 21, minX: 410, maxX: 600, origin: 'wall_hole', ambush: true }],
     dragons: [],
     gargoyles: [],
     keys: [],
     chests: [{ x: 510, y: G - 141, type: 'simple' }],
+    specialChests: [{ x: 1470, y: G - 137, kind: 'magic', magicCard: 'frost_nova' }],
     coins: [
       [515, G - 170],
       [795, G - 250],
@@ -863,7 +948,17 @@ export const CHAPTER_1_LEVELS: CampaignLevelBlueprint[] = [
       [2380, G - 45],
     ],
     secretWalls: [{ x: 1125, y: G, h: 120, reward: 'crystal' }],
-    secretArches: [{ id: 'arch_8', x: 1125, y: G, coveredByWall: true, reward: 'maxhp', coins: 8 }],
+    secretArches: [
+      {
+        id: 'arch_8',
+        x: 1125,
+        y: G,
+        coveredByWall: true,
+        reward: 'maxhp',
+        coins: 8,
+        specialChest: { kind: 'armory', gearCategory: 'outfit', gearId: 'crimson' },
+      },
+    ],
     exitGate: { x: 2560, y: G },
   },
 
@@ -988,7 +1083,7 @@ export const CHAPTER_1_LEVELS: CampaignLevelBlueprint[] = [
       { x: 2300, y: G - 255, color: 'amethyst' },
     ],
     critters: [
-      { kind: 'scorpion', x: 520, y: G - 21, minX: 390, maxX: 610 },
+      { kind: 'scorpion', x: 520, y: G - 21, minX: 390, maxX: 610, origin: 'sacks', ambush: true },
       { kind: 'spider', x: 1990, y: G - 225, minX: 1920, maxX: 2090, dropY: G - 20 },
     ],
     dragons: [
@@ -1798,19 +1893,23 @@ export function getCampaignLevel(levelId: number): CampaignLevelBlueprint {
     skeletons = [{ x: Math.round((minX + maxX) / 2), y: G - 48, minX, maxX }];
   }
 
-  // Diverse main-hall critters (scorpions, cobras, ceiling spiders, palace rats)
+  // Diverse main-hall critters crawling out of dusty sacks or crumbled wall brick holes
   if (safeId !== 89) {
     const seg0 = groundSegments[0];
     const critterPool: CritterKind[] = ['scorpion', 'snake', 'rat', 'scorpion', 'snake'];
     if (seg0 && seg0[2] >= 560) {
       const cKind = critterPool[(safeId + chapterId) % critterPool.length];
       const cx = seg0[0] + Math.min(460, Math.max(300, Math.round(seg0[2] * 0.56)));
+      const origin: CritterOrigin =
+        cKind === 'rat' ? 'sacks' : cKind === 'snake' ? 'wall_hole' : safeId % 2 === 0 ? 'sacks' : 'wall_hole';
       critters.push({
         kind: cKind,
         x: cx,
         y: G - 21,
         minX: Math.max(seg0[0] + 250, cx - 110),
         maxX: Math.min(seg0[0] + seg0[2] - 45, cx + 110),
+        origin,
+        ambush: true,
       });
     }
     const seg1 = groundSegments[1];
@@ -1826,12 +1925,15 @@ export function getCampaignLevel(levelId: number): CampaignLevelBlueprint {
       });
     } else if (seg1 && seg1[2] >= 500 && safeId % 3 === 2) {
       const cx2 = seg1[0] + Math.round(seg1[2] * 0.62);
+      const cKind2: CritterKind = safeId % 2 === 1 ? 'scorpion' : 'snake';
       critters.push({
-        kind: safeId % 2 === 1 ? 'scorpion' : 'snake',
+        kind: cKind2,
         x: cx2,
         y: G - 21,
         minX: Math.max(seg1[0] + 45, cx2 - 100),
         maxX: Math.min(seg1[0] + seg1[2] - 45, cx2 + 100),
+        origin: cKind2 === 'snake' ? 'wall_hole' : 'sacks',
+        ambush: true,
       });
     }
   }
@@ -1869,6 +1971,51 @@ export function getCampaignLevel(levelId: number): CampaignLevelBlueprint {
     }
   }
 
+  // Progressive Magic Cards & Knight Gear Chests (Outfits, Swords, Shields) across Chapters 2-12
+  const availableMagicCards: MagicCardKind[] =
+    chapterId >= 9
+      ? ['fire_wave', 'frost_nova', 'sand_slow', 'lightning']
+      : chapterId >= 6
+        ? ['fire_wave', 'frost_nova', 'sand_slow']
+        : chapterId >= 3
+          ? ['fire_wave', 'frost_nova']
+          : ['fire_wave'];
+  const levelMagicCard = availableMagicCards[(safeId + chapterId) % availableMagicCards.length];
+
+  const armorySchedule: Array<{ gearCategory: 'outfit' | 'sword' | 'shield'; gearId: KnightOutfit | SwordStyle | ShieldStyle }> = [
+    { gearCategory: 'sword', gearId: 'scimitar' },
+    { gearCategory: 'outfit', gearId: 'crimson' },
+    { gearCategory: 'shield', gearId: 'sapphire' },
+    { gearCategory: 'sword', gearId: 'flame' },
+    { gearCategory: 'outfit', gearId: 'emerald' },
+    { gearCategory: 'shield', gearId: 'silver' },
+    { gearCategory: 'sword', gearId: 'dawn' },
+    { gearCategory: 'shield', gearId: 'aegis' },
+    { gearCategory: 'outfit', gearId: 'sultan' },
+  ];
+  const armoryIdx = Math.min(armorySchedule.length - 1, Math.floor((safeId - 11) / 10));
+  const armoryPick = armorySchedule[(armoryIdx + (safeId % 3 === 0 ? 1 : 0)) % armorySchedule.length];
+
+  const specialChests: SpecialChestSpec[] = [];
+  if (safeId % 4 === 2 && platforms.length > 0 && safeId !== 89) {
+    const plat = platforms[0];
+    specialChests.push({
+      x: plat[0] + Math.round(plat[2] * 0.5),
+      y: plat[1] - 22,
+      kind: 'magic',
+      magicCard: levelMagicCard,
+    });
+  } else if (safeId % 10 === 7 && platforms.length > 1 && safeId !== 89) {
+    const plat = platforms[1];
+    specialChests.push({
+      x: plat[0] + Math.round(plat[2] * 0.5),
+      y: plat[1] - 22,
+      kind: 'armory',
+      gearCategory: armoryPick.gearCategory,
+      gearId: armoryPick.gearId,
+    });
+  }
+
   // Classic PoP Traps & Enterable Secret Chambers across Chapters 2-12
   if (safeId % 3 === 0 && groundSegments[0][2] >= 620) {
     const swX = Math.min(240, groundSegments[0][2] - 180);
@@ -1888,6 +2035,11 @@ export function getCampaignLevel(levelId: number): CampaignLevelBlueprint {
         coveredByWall: true,
         reward: safeId % 9 === 0 ? 'maxhp' : 'crystal',
         coins: 8,
+        moonWindowBat: safeId % 9 === 3,
+        specialChest:
+          safeId % 6 === 0
+            ? { kind: 'armory', gearCategory: armoryPick.gearCategory, gearId: armoryPick.gearId }
+            : { kind: 'magic', magicCard: levelMagicCard },
       },
     ];
   } else if (safeId % 2 === 1 && groundSegments[0][2] >= 480) {
@@ -1899,6 +2051,11 @@ export function getCampaignLevel(levelId: number): CampaignLevelBlueprint {
         coveredByWall: false,
         reward: safeId % 5 === 0 ? 'maxhp' : safeId % 7 === 0 ? 'chest' : 'crystal',
         coins: 7,
+        moonWindowBat: safeId % 6 === 1,
+        specialChest:
+          safeId % 5 === 3
+            ? { kind: 'armory', gearCategory: armoryPick.gearCategory, gearId: armoryPick.gearId }
+            : { kind: 'magic', magicCard: levelMagicCard },
       },
     ];
   }
@@ -2017,6 +2174,7 @@ export function getCampaignLevel(levelId: number): CampaignLevelBlueprint {
     gargoyles,
     keys,
     chests,
+    specialChests: specialChests.length > 0 ? specialChests : undefined,
     coins,
     exitGate,
   };

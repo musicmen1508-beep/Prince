@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, PHYSICS } from '../game/levelData';
 import { KnightPalaceScene, SceneCallbacks } from '../game/PhaserScene';
-import { BannerKind, Difficulty, GameSnapshot, VirtualInputState } from '../game/types';
+import { BannerKind, CampaignProgress, Difficulty, GameSnapshot, VirtualInputState } from '../game/types';
 import { Translations } from '../game/i18n';
 
 interface GameCanvasProps {
@@ -15,6 +15,7 @@ interface GameCanvasProps {
     secretCrystals: number;
     elapsedSec: number;
   }) => void;
+  onProgressUpdate?: (progress: CampaignProgress) => void;
   virtualInputRef: { current: VirtualInputState };
   sceneRef: { current: KnightPalaceScene | null };
   initialDifficulty: Difficulty;
@@ -24,6 +25,7 @@ export function GameCanvas({
   onSnapshot,
   onBanner,
   onCampaignLevelClear,
+  onProgressUpdate,
   virtualInputRef,
   sceneRef,
   initialDifficulty,
@@ -38,6 +40,7 @@ export function GameCanvas({
       onSnapshot,
       onBanner,
       onCampaignLevelClear,
+      onProgressUpdate,
       virtualInput: virtualInputRef,
       initialDifficulty: initialDiffRef.current,
     };
@@ -80,7 +83,7 @@ export function GameCanvas({
       sceneRef.current = null;
       game.destroy(true);
     };
-  }, [onSnapshot, onBanner, onCampaignLevelClear, virtualInputRef, sceneRef]);
+  }, [onSnapshot, onBanner, onCampaignLevelClear, onProgressUpdate, virtualInputRef, sceneRef]);
 
   return (
     <div

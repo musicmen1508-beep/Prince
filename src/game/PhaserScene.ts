@@ -6,6 +6,7 @@ import {
   CritterSpec,
   DEFAULT_CAMPAIGN_PROGRESS,
   getCampaignLevel,
+  saveCampaignProgress,
 } from './campaignData';
 import { DICT, Translations } from './i18n';
 import {
@@ -40,6 +41,7 @@ import {
   BatColor,
   CampaignProgress,
   CritterKind,
+  CritterOrigin,
   Difficulty,
   DragonBreed,
   GameMode,
@@ -48,9 +50,14 @@ import {
   GargoyleColor,
   GuardColor,
   KeyType,
+  KnightOutfit,
+  MagicCardKind,
   PotionKind,
   ReactionMood,
   RelicUnlockType,
+  ShieldStyle,
+  SpecialChestSpec,
+  SwordStyle,
   VirtualInputState,
   WeaponType,
 } from './types';
@@ -65,6 +72,7 @@ export interface SceneCallbacks {
     secretCrystals: number;
     elapsedSec: number;
   }) => void;
+  onProgressUpdate?: (progress: CampaignProgress) => void;
   virtualInput: { current: VirtualInputState };
   initialDifficulty?: Difficulty;
 }
@@ -119,6 +127,13 @@ interface CritterSprite extends Phaser.Physics.Arcade.Sprite {
   _lungeTimer: number;
   _cooldown: number;
   _webLine?: Phaser.GameObjects.Graphics;
+  _origin?: CritterOrigin;
+  _propSprite?: Phaser.GameObjects.Image;
+}
+
+interface SpecialChestSprite extends Phaser.Physics.Arcade.Sprite {
+  _spec: SpecialChestSpec;
+  _opened: boolean;
 }
 
 interface SecretVaseSprite extends Phaser.Physics.Arcade.Sprite {
@@ -148,8 +163,10 @@ interface BatSprite extends Phaser.Physics.Arcade.Sprite {
   _stun: number;
   _swoopTimer: number;
   _swoopCooldown: number;
-  _state: 'hover' | 'swoop';
+  _state: 'hover' | 'swoop' | 'window_wait';
   _color: BatColor;
+  _windowX?: number;
+  _windowY?: number;
 }
 
 interface GargoyleSprite extends Phaser.Physics.Arcade.Sprite {
@@ -364,6 +381,17 @@ export class KnightPalaceScene extends Phaser.Scene {
   private districtChunks: { sprite: Phaser.GameObjects.Image; worldX: number }[] = [];
   private fireflies: { sprite: Phaser.GameObjects.Image; speedX: number; phase: number; baseY: number }[] = [];
 
+  private playerShieldSprite!: Phaser.GameObjects.Image;
+  private specialChests!: Phaser.Physics.Arcade.StaticGroup;
+  private magicWaves!: Phaser.Physics.Arcade.Group;
+  private equippedOutfit: KnightOutfit = 'royal';
+  private equippedSword: SwordStyle = 'royal';
+  private equippedShield: ShieldStyle = 'oak';
+  private unlockedOutfits: KnightOutfit[] = ['royal'];
+  private unlockedSwords: SwordStyle[] = ['royal'];
+  private unlockedShields: ShieldStyle[] = ['oak'];
+  private magicCards: Record<MagicCardKind, number> = { fire_wave: 1, frost_nova: 0, sand_slow: 0, lightning: 0 };
+
   // Keyboard bindings
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private kJ!: Phaser.Input.Keyboard.Key;
@@ -377,6 +405,10 @@ export class KnightPalaceScene extends Phaser.Scene {
   private kA!: Phaser.Input.Keyboard.Key;
   private kS!: Phaser.Input.Keyboard.Key;
   private kD!: Phaser.Input.Keyboard.Key;
+  private k1!: Phaser.Input.Keyboard.Key;
+  private k2!: Phaser.Input.Keyboard.Key;
+  private k3!: Phaser.Input.Keyboard.Key;
+  private k4!: Phaser.Input.Keyboard.Key;
 
   // Game & Campaign state
   private lang: 'ru' | 'en' = 'ru';
@@ -492,6 +524,7 @@ export class KnightPalaceScene extends Phaser.Scene {
       }
       this.resetInternalState(launch.autoStart ? 'playing' : 'title');
     } else {
+      this.campaignProgress = { ...DEFAULT_CAMPAIGN_PROGRESS, magicCards: { ...DEFAULT_CAMPAIGN_PROGRESS.magicCards! } };
       this.mode = 'arcade';
       this.resetInternalState('title');
     }
@@ -521,6 +554,18 @@ export class KnightPalaceScene extends Phaser.Scene {
       this.hasFireBlade = this.campaignLevel >= 66;
       this.hasSandFocus = this.campaignLevel >= 94;
       this.hasDawnBlade = this.campaignLevel >= 113;
+      this.unlockedOutfits = [...(this.campaignProgress.unlockedOutfits ?? ['royal'])];
+      this.unlockedSwords = [...(this.campaignProgress.unlockedSwords ?? ['royal'])];
+      this.unlockedShields = [...(this.campaignProgress.unlockedShields ?? ['oak'])];
+      this.equippedOutfit = this.campaignProgress.equippedOutfit ?? 'royal';
+      this.equippedSword = this.campaignProgress.equippedSword ?? 'royal';
+      this.equippedShield = this.campaignProgress.equippedShield ?? 'oak';
+      this.magicCards = {
+        fire_wave: this.campaignProgress.magicCards?.fire_wave ?? 1,
+        frost_nova: this.campaignProgress.magicCards?.frost_nova ?? 0,
+        sand_slow: this.campaignProgress.magicCards?.sand_slow ?? 0,
+        lightning: this.campaignProgress.magicCards?.lightning ?? 0,
+      };
       this.createDungeonBackdrop(bp);
       this.createCampaignGeometry(bp);
       this.createPlayerAndAnimations();
@@ -538,6 +583,10 @@ export class KnightPalaceScene extends Phaser.Scene {
       this.hasFireBlade = true;
       this.hasSandFocus = false;
       this.hasDawnBlade = false;
+      this.unlockedOutfits = ['royal', 'crimson', 'emerald', 'sultan'];
+      this.unlockedSwords = ['royal', 'scimitar', 'flame', 'dawn'];
+      this.unlockedShields = ['oak', 'sapphire', 'silver', 'aegis'];
+      this.magicCards = { fire_wave: 2, frost_nova: 1, sand_slow: 1, lightning: 1 };
       this.createParallaxWorld();
       this.createPlatformsAndHazards();
       this.createPlayerAndAnimations();
@@ -673,6 +722,162 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.emitSnapshot();
   }
 
+  private persistGearAndMagic(): void {
+    const updated: CampaignProgress = {
+      ...this.campaignProgress,
+      unlockedOutfits: [...this.unlockedOutfits],
+      unlockedSwords: [...this.unlockedSwords],
+      unlockedShields: [...this.unlockedShields],
+      equippedOutfit: this.equippedOutfit,
+      equippedSword: this.equippedSword,
+      equippedShield: this.equippedShield,
+      magicCards: { ...this.magicCards },
+    };
+    this.campaignProgress = updated;
+    if (this.mode === 'campaign') {
+      saveCampaignProgress(updated);
+      this.callbacks.onProgressUpdate?.(updated);
+    }
+  }
+
+  public equipGear(category: 'outfit' | 'sword' | 'shield', id: string): void {
+    if (category === 'outfit' && this.unlockedOutfits.includes(id as KnightOutfit)) {
+      this.equippedOutfit = id as KnightOutfit;
+    } else if (category === 'sword' && this.unlockedSwords.includes(id as SwordStyle)) {
+      this.equippedSword = id as SwordStyle;
+    } else if (category === 'shield' && this.unlockedShields.includes(id as ShieldStyle)) {
+      this.equippedShield = id as ShieldStyle;
+      this.playerShieldSprite?.setTexture(`shield_${this.equippedShield}`);
+    } else {
+      return;
+    }
+    soundEngine.playItem();
+    this.persistGearAndMagic();
+    this.emitSnapshot();
+  }
+
+  public castMagicCard(kind: MagicCardKind): void {
+    if (this.phase !== 'playing' || this.inRescue || this.cutscenePaused) return;
+    if ((this.magicCards[kind] ?? 0) <= 0) {
+      soundEngine.playLockedChest();
+      this.callbacks.onBanner('noMagicCardMsg', 'silver');
+      return;
+    }
+    this.magicCards[kind]--;
+    soundEngine.playMagicCast(kind);
+    this.persistGearAndMagic();
+
+    if (kind === 'fire_wave') {
+      const wave = this.magicWaves.create(
+        this.player.x + this.facing * 26,
+        this.player.y - 6,
+        'fireball_gold'
+      ) as Phaser.Physics.Arcade.Sprite;
+      wave.setDepth(160).setScale(1.65).setTint(0xf97316).setBlendMode(Phaser.BlendModes.ADD);
+      (wave.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+      wave.setVelocity(this.facing * 520, 0);
+      this.spawnJewelBurst(this.player.x + this.facing * 24, this.player.y - 6, 0xf97316, 18);
+      this.time.delayedCall(2200, () => {
+        if (wave.active) wave.destroy();
+      });
+    } else if (kind === 'frost_nova') {
+      this.spawnShockwave(this.player.x, this.player.y, 0x38bdf8, 6.2);
+      this.spawnJewelBurst(this.player.x, this.player.y, 0xbae6fd, 28);
+      this.cameras.main.flash(140, 120, 215, 255);
+      this.guards?.getChildren().forEach((obj) => {
+        const gd = obj as GuardSprite;
+        if (gd.active && Math.abs(gd.x - this.player.x) < 340) {
+          gd._stun = 3800;
+          gd.setTint(0x7dd3fc);
+        }
+      });
+      this.bats?.getChildren().forEach((obj) => {
+        const bt = obj as BatSprite;
+        if (bt.active && Math.abs(bt.x - this.player.x) < 340) {
+          bt._stun = 3800;
+          bt.setTint(0x7dd3fc);
+        }
+      });
+      this.dragons?.getChildren().forEach((obj) => {
+        const dg = obj as DragonSprite;
+        if (dg.active && Math.abs(dg.x - this.player.x) < 340) {
+          dg._stun = 3400;
+          dg.setTint(0x7dd3fc);
+        }
+      });
+      this.critters?.getChildren().forEach((obj) => {
+        const cr = obj as CritterSprite;
+        if (cr.active && cr._state !== 'hidden' && Math.abs(cr.x - this.player.x) < 340) {
+          cr._stun = 3800;
+          cr.setTint(0x7dd3fc);
+        }
+      });
+    } else if (kind === 'sand_slow') {
+      this.triggerSlowMo(2400);
+      this.invTimer = Math.max(this.invTimer, 1100);
+      if (this.hp < this.maxHp) this.hp++;
+      this.spawnShockwave(this.player.x, this.player.y, 0xfbbf24, 5.2);
+      this.spawnJewelBurst(this.player.x, this.player.y, 0xfde68a, 24);
+    } else if (kind === 'lightning') {
+      this.cameras.main.flash(160, 225, 190, 255);
+      const targets: Array<{ x: number; y: number; strike: () => void }> = [];
+      this.guards?.getChildren().forEach((obj) => {
+        const gd = obj as GuardSprite;
+        if (gd.active && Math.abs(gd.x - this.player.x) < 480) {
+          targets.push({ x: gd.x, y: gd.y, strike: () => this.damageGuard(gd, 3, this.facing) });
+        }
+      });
+      this.dragons?.getChildren().forEach((obj) => {
+        const dg = obj as DragonSprite;
+        if (dg.active && Math.abs(dg.x - this.player.x) < 480) {
+          targets.push({ x: dg.x, y: dg.y, strike: () => this.damageDragon(dg, 3, this.facing) });
+        }
+      });
+      this.bats?.getChildren().forEach((obj) => {
+        const bt = obj as BatSprite;
+        if (bt.active && Math.abs(bt.x - this.player.x) < 480) {
+          targets.push({ x: bt.x, y: bt.y, strike: () => this.damageBat(bt, 3, this.facing) });
+        }
+      });
+      this.critters?.getChildren().forEach((obj) => {
+        const cr = obj as CritterSprite;
+        if (cr.active && cr._state !== 'hidden' && Math.abs(cr.x - this.player.x) < 480) {
+          targets.push({ x: cr.x, y: cr.y, strike: () => this.damageCritter(cr, 3, this.facing) });
+        }
+      });
+      if (this.boss && this.boss.active && this.bossActive) {
+        targets.push({ x: this.boss.x, y: this.boss.y, strike: () => this.damageBoss(3, this.facing, false, true) });
+      }
+      targets
+        .sort((a, b) => Math.abs(a.x - this.player.x) - Math.abs(b.x - this.player.x))
+        .slice(0, 3)
+        .forEach((tgt) => {
+          const bolt = this.add.graphics().setDepth(210).setBlendMode(Phaser.BlendModes.ADD);
+          bolt.lineStyle(5, 0xe879f9, 1);
+          bolt.beginPath();
+          bolt.moveTo(tgt.x - 12, 0);
+          bolt.lineTo(tgt.x + 14, tgt.y * 0.45);
+          bolt.lineTo(tgt.x - 10, tgt.y * 0.72);
+          bolt.lineTo(tgt.x, tgt.y);
+          bolt.strokePath();
+          bolt.lineStyle(2, 0xffffff, 1);
+          bolt.strokePath();
+          this.tweens.add({ targets: bolt, alpha: 0, duration: 280, onComplete: () => bolt.destroy() });
+          this.spawnShockwave(tgt.x, tgt.y, 0xe879f9, 3.2);
+          tgt.strike();
+        });
+    }
+
+    const labelMap: Record<MagicCardKind, keyof Translations> = {
+      fire_wave: 'magicFireWave',
+      frost_nova: 'magicFrostNova',
+      sand_slow: 'magicSandSlow',
+      lightning: 'magicLightning',
+    };
+    this.callbacks.onBanner(labelMap[kind], kind === 'frost_nova' ? 'sapphire' : kind === 'lightning' ? 'silver' : 'gold');
+    this.emitSnapshot();
+  }
+
   public interactArchway(): void {
     if (
       this.phase !== 'playing' ||
@@ -702,18 +907,24 @@ export class KnightPalaceScene extends Phaser.Scene {
       }
       if (action === 'enter') {
         this.archReturnX = arch.x;
-        this.archReturnY = arch.y - 46;
+        this.archReturnY = arch.y - 62;
         this.inSecretRoom = true;
         this.activeSecretArchId = arch.id;
+        this.dungeonWall?.setVisible(false);
+        this.bgFog?.setVisible(false);
         this.cameras.main.setBounds(arch.roomX, 0, 1440, GAME_HEIGHT);
-        this.player.setPosition(arch.roomX + 120, GROUND_Y - 56);
-        this.fallPeakY = GROUND_Y - 56;
+        const enterX = arch.roomX + 120;
+        const enterY = GROUND_Y - 62;
+        pBody.reset(enterX, enterY);
+        this.fallPeakY = enterY;
         this.callbacks.onBanner('secretChamberFoundMsg', 'gold');
       } else {
         this.inSecretRoom = false;
         this.activeSecretArchId = null;
+        this.dungeonWall?.setVisible(true);
+        this.bgFog?.setVisible(true);
         this.cameras.main.setBounds(0, 0, this.activeWorldWidth, GAME_HEIGHT);
-        this.player.setPosition(this.archReturnX, this.archReturnY);
+        pBody.reset(this.archReturnX, this.archReturnY);
         this.fallPeakY = this.archReturnY;
       }
       pBody.setAllowGravity(true);
@@ -991,8 +1202,22 @@ export class KnightPalaceScene extends Phaser.Scene {
     });
   }
 
+  private getPlayerAnimKey(
+    base: 'idle' | 'run' | 'jump' | 'hang' | 'crouch' | 'climb' | 'attack',
+    bladeState: '' | '_sheathed' | '_unarmed' = ''
+  ): string {
+    const outSuffix = this.equippedOutfit === 'royal' ? '' : `_${this.equippedOutfit}`;
+    if (base === 'attack') return `attack${outSuffix}`;
+    return `${base}${bladeState}${outSuffix}`;
+  }
+
   private createPlayerAndAnimations(): void {
-    const startTex = !this.hasSword ? 'k_unarmed_stand' : this.swordDrawn ? 'k_stand' : 'k_sheathed_stand';
+    const outPrefix = this.equippedOutfit === 'royal' ? 'k_' : `k_${this.equippedOutfit}_`;
+    const startTex = !this.hasSword
+      ? `${outPrefix}unarmed_stand`
+      : this.swordDrawn
+        ? `${outPrefix}stand`
+        : `${outPrefix}sheathed_stand`;
     this.player = this.physics.add.sprite(
       this.levelStartX,
       this.levelStartY,
@@ -1006,6 +1231,10 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
     (this.player.body as Phaser.Physics.Arcade.Body).setMaxVelocity(520, 1250);
     this.player._keepAirMomentum = false;
+
+    this.playerShieldSprite = this.add
+      .image(this.player.x - 19, this.player.y - 3, `shield_${this.equippedShield}`)
+      .setDepth(101);
 
     this.playerGlow = this.add
       .image(this.player.x, this.player.y, 'glow_soft')
@@ -1034,84 +1263,45 @@ export class KnightPalaceScene extends Phaser.Scene {
       .setVisible(false);
 
     if (!this.anims.exists('idle')) {
-      this.anims.create({
-        key: 'idle',
-        frames: [{ key: 'k_stand' }, { key: 'k_idle1' }, { key: 'k_idle2' }, { key: 'k_idle3' }],
-        frameRate: 5,
-        repeat: -1,
-      });
-      this.anims.create({
-        key: 'run',
-        frames: Array.from({ length: 8 }, (_, i) => ({ key: `k_run${i}` })),
-        frameRate: 14,
-        repeat: -1,
-      });
-      this.anims.create({ key: 'jump', frames: [{ key: 'k_jump' }] });
-      this.anims.create({ key: 'hang', frames: [{ key: 'k_hang' }] });
-      this.anims.create({ key: 'crouch', frames: [{ key: 'k_crouch' }] });
-      this.anims.create({
-        key: 'climb',
-        frames: [{ key: 'k_climb0' }, { key: 'k_climb1' }],
-        frameRate: 10,
-        repeat: -1,
-      });
-      this.anims.create({
-        key: 'attack',
-        frames: ['k_atk0', 'k_atk1', 'k_atk2', 'k_atk3', 'k_atk4'].map((k) => ({ key: k })),
-        frameRate: 18,
-        repeat: 0,
-      });
-      this.anims.create({
-        key: 'idle_sheathed',
-        frames: [
-          { key: 'k_sheathed_stand' },
-          { key: 'k_sheathed_idle1' },
-          { key: 'k_sheathed_idle2' },
-          { key: 'k_sheathed_idle3' },
-        ],
-        frameRate: 5,
-        repeat: -1,
-      });
-      this.anims.create({
-        key: 'run_sheathed',
-        frames: Array.from({ length: 8 }, (_, i) => ({ key: `k_sheathed_run${i}` })),
-        frameRate: 14,
-        repeat: -1,
-      });
-      this.anims.create({ key: 'jump_sheathed', frames: [{ key: 'k_sheathed_jump' }] });
-      this.anims.create({ key: 'hang_sheathed', frames: [{ key: 'k_sheathed_hang' }] });
-      this.anims.create({ key: 'crouch_sheathed', frames: [{ key: 'k_sheathed_crouch' }] });
-      this.anims.create({
-        key: 'climb_sheathed',
-        frames: [{ key: 'k_sheathed_climb0' }, { key: 'k_sheathed_climb1' }],
-        frameRate: 10,
-        repeat: -1,
-      });
-      this.anims.create({
-        key: 'idle_unarmed',
-        frames: [
-          { key: 'k_unarmed_stand' },
-          { key: 'k_unarmed_idle1' },
-          { key: 'k_unarmed_idle2' },
-          { key: 'k_unarmed_idle3' },
-        ],
-        frameRate: 5,
-        repeat: -1,
-      });
-      this.anims.create({
-        key: 'run_unarmed',
-        frames: Array.from({ length: 8 }, (_, i) => ({ key: `k_unarmed_run${i}` })),
-        frameRate: 14,
-        repeat: -1,
-      });
-      this.anims.create({ key: 'jump_unarmed', frames: [{ key: 'k_unarmed_jump' }] });
-      this.anims.create({ key: 'hang_unarmed', frames: [{ key: 'k_unarmed_hang' }] });
-      this.anims.create({ key: 'crouch_unarmed', frames: [{ key: 'k_unarmed_crouch' }] });
-      this.anims.create({
-        key: 'climb_unarmed',
-        frames: [{ key: 'k_unarmed_climb0' }, { key: 'k_unarmed_climb1' }],
-        frameRate: 10,
-        repeat: -1,
+      (['royal', 'crimson', 'emerald', 'sultan'] as const).forEach((outfit) => {
+        const texPre = outfit === 'royal' ? 'k_' : `k_${outfit}_`;
+        const animPost = outfit === 'royal' ? '' : `_${outfit}`;
+        (
+          [
+            { texSub: '', animSub: '' },
+            { texSub: 'sheathed_', animSub: '_sheathed' },
+            { texSub: 'unarmed_', animSub: '_unarmed' },
+          ] as const
+        ).forEach(({ texSub, animSub }) => {
+          const tp = `${texPre}${texSub}`;
+          this.anims.create({
+            key: `idle${animSub}${animPost}`,
+            frames: [{ key: `${tp}stand` }, { key: `${tp}idle1` }, { key: `${tp}idle2` }, { key: `${tp}idle3` }],
+            frameRate: 5,
+            repeat: -1,
+          });
+          this.anims.create({
+            key: `run${animSub}${animPost}`,
+            frames: Array.from({ length: 8 }, (_, i) => ({ key: `${tp}run${i}` })),
+            frameRate: 14,
+            repeat: -1,
+          });
+          this.anims.create({ key: `jump${animSub}${animPost}`, frames: [{ key: `${tp}jump` }] });
+          this.anims.create({ key: `hang${animSub}${animPost}`, frames: [{ key: `${tp}hang` }] });
+          this.anims.create({ key: `crouch${animSub}${animPost}`, frames: [{ key: `${tp}crouch` }] });
+          this.anims.create({
+            key: `climb${animSub}${animPost}`,
+            frames: [{ key: `${tp}climb0` }, { key: `${tp}climb1` }, { key: `${tp}climb2` }],
+            frameRate: 12,
+            repeat: 0,
+          });
+        });
+        this.anims.create({
+          key: `attack${animPost}`,
+          frames: [0, 1, 2, 3, 4].map((i) => ({ key: `${texPre}atk${i}` })),
+          frameRate: 18,
+          repeat: 0,
+        });
       });
       (['crimson', 'emerald', 'sapphire', 'gold'] as const).forEach((breed) => {
         this.anims.create({
@@ -1177,8 +1367,8 @@ export class KnightPalaceScene extends Phaser.Scene {
       });
     }
 
-    const startAnim = !this.hasSword ? 'idle_unarmed' : this.swordDrawn ? 'idle' : 'idle_sheathed';
-    this.player.anims.play(startAnim);
+    const bladeState = !this.hasSword ? '_unarmed' : this.swordDrawn ? '' : '_sheathed';
+    this.player.anims.play(this.getPlayerAnimKey('idle', bladeState));
   }
 
   private createEntities(): void {
@@ -1418,6 +1608,10 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.kA = kb.addKey('A');
     this.kS = kb.addKey('S');
     this.kD = kb.addKey('D');
+    this.k1 = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
+    this.k2 = kb.addKey(Phaser.Input.Keyboard.KeyCodes.TWO);
+    this.k3 = kb.addKey(Phaser.Input.Keyboard.KeyCodes.THREE);
+    this.k4 = kb.addKey(Phaser.Input.Keyboard.KeyCodes.FOUR);
 
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -1539,45 +1733,63 @@ export class KnightPalaceScene extends Phaser.Scene {
   }
 
   private swordAttack(): void {
-    this.attackTimer = 260;
+    this.attackTimer = this.equippedSword === 'scimitar' ? 215 : 260;
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     if (body.blocked.down || body.touching.down) {
       this.player.setVelocityX(0);
     }
-    this.player.anims.play('attack', true);
-    const buffed = this.swordBuffMs > 0;
+    this.player.anims.play(this.getPlayerAnimKey('attack'), true);
+    const buffed = this.swordBuffMs > 0 || this.equippedSword === 'flame' || this.equippedSword === 'dawn';
     soundEngine.playSword(buffed);
 
-    const slashX = this.player.x + this.facing * 76;
-    const slash = this.add.graphics().setDepth(150).setBlendMode(Phaser.BlendModes.ADD);
-    slash.lineStyle(9, buffed ? 0x38bdf8 : 0xfbbf24, 0.95);
+    const slashX = this.player.x + this.facing * 72;
+    const slashY = this.player.y - 4;
+    const slash = this.add.graphics({ x: slashX, y: slashY }).setDepth(150).setBlendMode(Phaser.BlendModes.ADD);
+    const primaryCol =
+      this.swordBuffMs > 0
+        ? 0x38bdf8
+        : this.equippedSword === 'flame'
+          ? 0xf97316
+          : this.equippedSword === 'dawn'
+            ? 0x38bdf8
+            : this.equippedSword === 'scimitar'
+              ? 0xe0f2fe
+              : 0xfbbf24;
+    slash.lineStyle(this.equippedSword === 'dawn' ? 11 : 9, primaryCol, 0.95);
     slash.beginPath();
-    if (this.facing > 0) slash.arc(slashX, this.player.y - 4, 64, -Math.PI * 0.48, Math.PI * 0.48, false);
-    else slash.arc(slashX, this.player.y - 4, 64, Math.PI * 0.52, Math.PI * 1.48, false);
+    if (this.facing > 0) slash.arc(0, 0, 64, -Math.PI * 0.48, Math.PI * 0.48, false);
+    else slash.arc(0, 0, 64, Math.PI * 0.52, Math.PI * 1.48, false);
     slash.strokePath();
 
     slash.lineStyle(3, 0xffffff, 1);
     slash.beginPath();
-    if (this.facing > 0) slash.arc(slashX, this.player.y - 4, 52, -Math.PI * 0.4, Math.PI * 0.4, false);
-    else slash.arc(slashX, this.player.y - 4, 52, Math.PI * 0.6, Math.PI * 1.4, false);
+    if (this.facing > 0) slash.arc(0, 0, 52, -Math.PI * 0.4, Math.PI * 0.4, false);
+    else slash.arc(0, 0, 52, Math.PI * 0.6, Math.PI * 1.4, false);
     slash.strokePath();
 
     this.tweens.add({
       targets: slash,
+      x: slashX + this.facing * 24,
       alpha: 0,
-      scaleX: 1.3,
-      scaleY: 1.3,
+      scaleX: 1.28,
+      scaleY: 1.22,
       duration: 210,
       onComplete: () => slash.destroy(),
     });
+    if (this.equippedSword === 'flame') {
+      this.spawnJewelBurst(slashX + this.facing * 12, slashY, 0xf97316, 10);
+    }
 
     const counterBonus = this.counterStrikeMs > 0 ? 1 : 0;
     const isCounter = this.counterStrikeMs > 0;
     if (isCounter) this.counterStrikeMs = 0;
 
-    const dmg = (buffed ? 2 : 1) + (this.hasDawnBlade ? 1 : 0) + counterBonus;
+    const dmg =
+      (this.swordBuffMs > 0 ? 2 : 1) +
+      (this.hasDawnBlade || this.equippedSword === 'dawn' ? 1 : 0) +
+      counterBonus;
     if (isCounter) {
-      this.spawnShockwave(slashX, this.player.y - 4, 0xfde047, 3.4);
+      this.spawnShockwave(slashX, slashY, 0xfde047, 3.4);
     }
     const hx = this.player.x + this.facing * 78;
     const hy = this.player.y;
@@ -1704,6 +1916,15 @@ export class KnightPalaceScene extends Phaser.Scene {
       }
     });
 
+    this.specialChests?.getChildren().slice().forEach((obj) => {
+      const sc = obj as SpecialChestSprite;
+      if (!sc.active || sc._opened) return;
+      if (Math.abs(sc.x - hx) < 110 && Math.abs(sc.y - hy) < 88) {
+        this.tryOpenSpecialChest(sc);
+        hit = true;
+      }
+    });
+
     this.critters?.getChildren().slice().forEach((obj) => {
       const cr = obj as CritterSprite;
       if (!cr.active || cr._state === 'hidden') return;
@@ -1738,7 +1959,7 @@ export class KnightPalaceScene extends Phaser.Scene {
 
   private bowAttack(): void {
     this.attackTimer = 280;
-    this.player.anims.play('attack', true);
+    this.player.anims.play(this.getPlayerAnimKey('attack'), true);
     soundEngine.playBow();
 
     const arrow = this.arrows.create(
@@ -2067,7 +2288,9 @@ export class KnightPalaceScene extends Phaser.Scene {
     if (this.shieldBuffMs > 0 || (this.shieldActive && fromFront)) {
       soundEngine.playShieldDeflect();
       this.spawnJewelBurst(fx, fy, 0x38bdf8, 12);
-      if (this.hasSilverShield && this.shieldActive && fromFront && this.reflectedBolts) {
+      const canReflect =
+        this.hasSilverShield || this.equippedShield === 'silver' || this.equippedShield === 'aegis';
+      if (canReflect && this.shieldActive && fromFront && this.reflectedBolts) {
         const bolt = this.reflectedBolts.create(
           this.player.x + this.facing * 26,
           this.player.y - 6,
@@ -2098,8 +2321,9 @@ export class KnightPalaceScene extends Phaser.Scene {
     }
 
     const fromFront = (sourceX - this.player.x) * this.facing > 0;
+    const parryWindow = this.equippedShield === 'aegis' ? 300 : 240;
     if (reason === 'combat' && this.shieldActive && fromFront) {
-      const isParry = this.time.now - this.shieldRaisedAt <= 240;
+      const isParry = this.time.now - this.shieldRaisedAt <= parryWindow;
       if (isParry) {
         soundEngine.playParryClang();
         this.counterStrikeMs = 1400;
@@ -2127,7 +2351,10 @@ export class KnightPalaceScene extends Phaser.Scene {
       !this.isClimbing &&
       this.autoBlockCooldownMs <= 0
     ) {
-      const autoChance = this.hasSilverShield ? 0.42 : 0.30;
+      let autoChance = this.hasSilverShield ? 0.42 : 0.3;
+      if (this.equippedShield === 'sapphire') autoChance += 0.08;
+      if (this.equippedShield === 'aegis') autoChance += 0.15;
+      if (this.equippedOutfit === 'sultan') autoChance += 0.1;
       if (Math.random() < autoChance) {
         this.autoBlockCooldownMs = 1100;
         this.autoBlockFlashMs = 240;
@@ -2266,6 +2493,8 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.isCrouching = false;
     this.inSecretRoom = false;
     this.activeSecretArchId = null;
+    this.dungeonWall?.setVisible(true);
+    this.bgFog?.setVisible(true);
     this.cameras.main.setBounds(0, 0, this.activeWorldWidth, GAME_HEIGHT);
     this.fallPeakY = rp.y;
     this.wasGrounded = false;
@@ -2273,7 +2502,7 @@ export class KnightPalaceScene extends Phaser.Scene {
     pBody.setAllowGravity(true);
     pBody.setSize(28, 62);
     pBody.setOffset(38, 50);
-    this.player.setPosition(rp.x, rp.y);
+    pBody.reset(rp.x, rp.y);
     this.player.setVelocity(0, 0);
     this.player.clearTint();
     if (this.bossActive && !this.bossDefeated && this.boss) {
@@ -2312,6 +2541,8 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.inRescue = true;
     this.inSecretRoom = false;
     this.activeSecretArchId = null;
+    this.dungeonWall?.setVisible(true);
+    this.bgFog?.setVisible(true);
     this.isHanging = false;
     this.isClimbing = false;
     this.cameras.main.setBounds(0, 0, this.activeWorldWidth, GAME_HEIGHT);
@@ -2673,6 +2904,11 @@ export class KnightPalaceScene extends Phaser.Scene {
       return;
     }
 
+    if (Phaser.Input.Keyboard.JustDown(this.k1)) this.castMagicCard('fire_wave');
+    if (Phaser.Input.Keyboard.JustDown(this.k2)) this.castMagicCard('frost_nova');
+    if (Phaser.Input.Keyboard.JustDown(this.k3)) this.castMagicCard('sand_slow');
+    if (Phaser.Input.Keyboard.JustDown(this.k4)) this.castMagicCard('lightning');
+
     const jumpDown = spaceDown || upOrWDown || vJumpDown;
     const animSuffix = !this.hasSword ? '_unarmed' : this.swordDrawn ? '' : '_sheathed';
 
@@ -2681,6 +2917,7 @@ export class KnightPalaceScene extends Phaser.Scene {
       body.setAllowGravity(false);
       this.player.setVelocity(0, 0);
       this.playerGlow.setPosition(this.player.x, this.player.y);
+      this.playerShieldSprite?.setVisible(false);
       this.shieldAura.setVisible(false);
       this.updateDragons(dt, d);
       this.updateGuards(d);
@@ -2713,14 +2950,13 @@ export class KnightPalaceScene extends Phaser.Scene {
         body.setOffset(38, 50);
       }
 
-      const hangAnim = `hang${animSuffix}`;
+      const hangAnim = this.getPlayerAnimKey('hang', animSuffix);
       if (this.player.anims.currentAnim?.key !== hangAnim) this.player.anims.play(hangAnim);
+      this.playerShieldSprite?.setVisible(false);
 
       const pullInput =
         jumpDown ||
-        (this.ledgeCooldown <= 0 &&
-          ((this.facing > 0 && moveRight && (this.cursors.up.isDown || this.kW.isDown)) ||
-            (this.facing < 0 && moveLeft && (this.cursors.up.isDown || this.kW.isDown))));
+        (this.ledgeCooldown <= 0 && (this.cursors.up.isDown || this.kW.isDown || vi.jumpHeld));
 
       if (pullInput) {
         this.isHanging = false;
@@ -2728,22 +2964,38 @@ export class KnightPalaceScene extends Phaser.Scene {
         this.ledgeCooldown = 280;
         body.setAllowGravity(false);
         this.player.setVelocity(0, 0);
-        const climbAnim = `climb${animSuffix}`;
+        const climbAnim = this.getPlayerAnimKey('climb', animSuffix);
         this.player.anims.play(climbAnim, true);
         soundEngine.playJump(false);
+        const midX = this.player.x + this.facing * 12;
+        const midY = this.hangClimbY + 34;
         this.tweens.add({
           targets: this.player,
-          x: this.hangClimbX,
-          y: this.hangClimbY,
-          duration: 200,
-          ease: 'Quad.out',
+          x: midX,
+          y: midY,
+          duration: 110,
+          ease: 'Sine.out',
           onComplete: () => {
-            this.isClimbing = false;
-            if (!this.player.active || this.inRescue) return;
-            body.setAllowGravity(true);
-            this.player.setVelocity(0, 0);
-            this.fallPeakY = this.hangClimbY;
-            this.spawnJewelBurst(this.hangClimbX, this.hangClimbY + 36, 0xfbbf24, 6);
+            if (!this.player.active || this.inRescue) {
+              this.isClimbing = false;
+              return;
+            }
+            this.tweens.add({
+              targets: this.player,
+              x: this.hangClimbX,
+              y: this.hangClimbY,
+              duration: 125,
+              ease: 'Quad.out',
+              onComplete: () => {
+                this.isClimbing = false;
+                if (!this.player.active || this.inRescue) return;
+                body.reset(this.hangClimbX, this.hangClimbY);
+                body.setAllowGravity(true);
+                this.player.setVelocity(0, 0);
+                this.fallPeakY = this.hangClimbY;
+                this.spawnJewelBurst(this.hangClimbX, this.hangClimbY + 42, 0xfbbf24, 6);
+              },
+            });
           },
         });
       } else if (crouchHeld && this.ledgeCooldown <= 0) {
@@ -2799,7 +3051,8 @@ export class KnightPalaceScene extends Phaser.Scene {
 
     const maxJumps = this.mode === 'campaign' ? 1 : PHYSICS.MAX_JUMPS;
     const jumpVel = this.mode === 'campaign' ? 595 : PHYSICS.JUMP;
-    const speedMult = this.hasSword && !this.swordDrawn ? 1.06 : 1;
+    const speedMult =
+      (this.hasSword && !this.swordDrawn ? 1.06 : 1) * (this.equippedOutfit === 'crimson' ? 1.06 : 1);
     const runSpeed = PHYSICS.SPEED * speedMult;
     const airSpeed = PHYSICS.AIR_SPEED * speedMult;
 
@@ -2860,8 +3113,8 @@ export class KnightPalaceScene extends Phaser.Scene {
       this.ledgeCooldown <= 0 &&
       this.rollTimer <= 0 &&
       this.attackTimer <= 0 &&
-      body.velocity.y >= -140 &&
-      body.velocity.y <= 560 &&
+      body.velocity.y >= -260 &&
+      body.velocity.y <= 590 &&
       this.tryGrabLedge(body, moveLeft, moveRight)
     ) {
       return;
@@ -2882,9 +3135,10 @@ export class KnightPalaceScene extends Phaser.Scene {
       this.attackTimer <= 0 &&
       canJump
     ) {
-      this.rollTimer = this.hasShadowRoll ? 340 : 300;
+      const emeraldBonus = this.equippedOutfit === 'emerald' ? 70 : 0;
+      this.rollTimer = (this.hasShadowRoll ? 340 : 300) + emeraldBonus;
       this.rollCooldown = 1100;
-      this.invTimer = Math.max(this.invTimer, this.hasShadowRoll ? 360 : 300);
+      this.invTimer = Math.max(this.invTimer, (this.hasShadowRoll ? 360 : 300) + emeraldBonus);
       this.player.setVelocityX(this.facing * 500);
       this.player.setTint(this.hasShadowRoll ? 0xa855f7 : 0xfbbf24);
       soundEngine.playRoll();
@@ -3040,7 +3294,7 @@ export class KnightPalaceScene extends Phaser.Scene {
     if (this.shieldBuffMs > 0) {
       this.shieldAura.setFillStyle(0xfacc15, 0.22);
       this.shieldAura.setStrokeStyle(2.5, 0xfde047, 0.9);
-    } else if (this.shieldActive && this.time.now - this.shieldRaisedAt <= 240) {
+    } else if (this.shieldActive && this.time.now - this.shieldRaisedAt <= (this.equippedShield === 'aegis' ? 300 : 240)) {
       this.shieldAura.setFillStyle(0xfde047, 0.28);
       this.shieldAura.setStrokeStyle(3, 0xfef08a, 1);
     } else {
@@ -3048,20 +3302,32 @@ export class KnightPalaceScene extends Phaser.Scene {
       this.shieldAura.setStrokeStyle(2, 0x7dd3fc, 0.85);
     }
 
-    // Player animation state (armed vs sheathed vs unarmed)
+    if (this.playerShieldSprite) {
+      const raised = this.shieldActive || this.autoBlockFlashMs > 0;
+      this.playerShieldSprite
+        .setVisible(!this.isHanging && !this.isClimbing && this.rollTimer <= 0)
+        .setFlipX(this.facing < 0)
+        .setPosition(
+          this.player.x + (raised ? this.facing * 20 : -this.facing * 19),
+          this.player.y + (this.isCrouching ? 12 : raised ? -5 : -3)
+        )
+        .setScale(raised ? 1.12 : 0.96);
+    }
+
+    // Player animation state (armed vs sheathed vs unarmed + active outfit)
     if (this.attackTimer > 0) {
       // let attack anim finish
     } else if (this.isCrouching) {
-      const targetAnim = `crouch${animSuffix}`;
+      const targetAnim = this.getPlayerAnimKey('crouch', animSuffix);
       if (this.player.anims.currentAnim?.key !== targetAnim) this.player.anims.play(targetAnim);
     } else if (!canJump) {
-      const targetAnim = `jump${animSuffix}`;
+      const targetAnim = this.getPlayerAnimKey('jump', animSuffix);
       if (this.player.anims.currentAnim?.key !== targetAnim) this.player.anims.play(targetAnim);
     } else if (Math.abs(body.velocity.x) > 12) {
-      const targetAnim = `run${animSuffix}`;
+      const targetAnim = this.getPlayerAnimKey('run', animSuffix);
       if (this.player.anims.currentAnim?.key !== targetAnim) this.player.anims.play(targetAnim);
     } else {
-      const targetAnim = `idle${animSuffix}`;
+      const targetAnim = this.getPlayerAnimKey('idle', animSuffix);
       if (this.player.anims.currentAnim?.key !== targetAnim) this.player.anims.play(targetAnim);
     }
 
@@ -3322,9 +3588,22 @@ export class KnightPalaceScene extends Phaser.Scene {
       if (bt._stun > 0) {
         bt._stun -= d;
         bt.setVelocity(0, 0);
+        if (bt._stun <= 0) bt.clearTint();
         return;
       }
       if (bt._swoopCooldown > 0) bt._swoopCooldown -= d;
+
+      if (bt._state === 'window_wait') {
+        bt.x = (bt._windowX ?? bt._originX) + Math.sin(bt._ph * 0.6) * 5;
+        bt.y = (bt._windowY ?? bt._baseY) + Math.cos(bt._ph * 0.8) * 3;
+        if (this.inSecretRoom && Math.abs(this.player.x - bt.x) < 420) {
+          bt._state = 'hover';
+          soundEngine.playCritterAmbush();
+          this.tweens.add({ targets: bt, scale: 1, alpha: 1, y: bt._baseY, duration: 360, ease: 'Quad.out' });
+          this.callbacks.onBanner('moonBatAmbushMsg', 'sapphire');
+        }
+        return;
+      }
 
       if (bt._state === 'hover') {
         bt.x = bt._originX + Math.sin(bt._ph * 0.45) * 85;
@@ -4056,18 +4335,32 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.critters = this.physics.add.group();
     (bp.critters ?? []).forEach((cs) => this.spawnCritter(cs));
 
+    this.specialChests = this.physics.add.staticGroup();
+    (bp.specialChests ?? []).forEach((scSpec) => {
+      const sc = this.specialChests.create(
+        scSpec.x,
+        scSpec.y,
+        scSpec.kind === 'magic' ? 'chest_magic' : 'chest_armory'
+      ) as SpecialChestSprite;
+      sc.setDepth(71);
+      sc._spec = scSpec;
+      sc._opened = false;
+    });
+
+    this.magicWaves = this.physics.add.group();
+
     this.secretCrystals = this.physics.add.group();
     this.secretVases = this.physics.add.staticGroup();
     this.secretArches = [];
     this.secretRoomsTotalWidth = 0;
     const arches = bp.secretArches ?? [];
     const roomW = 1440;
-    const roomSpacing = 1600;
+    const roomSpacing = 2600;
     if (arches.length > 0) {
-      this.secretRoomsTotalWidth = arches.length * roomSpacing + 1100;
+      this.secretRoomsTotalWidth = arches.length * roomSpacing + 1400;
     }
     arches.forEach((archSpec, idx) => {
-      const roomX = bp.worldWidth + 900 + idx * roomSpacing;
+      const roomX = bp.worldWidth + 1100 + idx * roomSpacing;
       const covered = Boolean(archSpec.coveredByWall);
 
       const enterSprite = this.add
@@ -4075,8 +4368,13 @@ export class KnightPalaceScene extends Phaser.Scene {
         .setDepth(49)
         .setVisible(!covered);
 
-      // Isolated 1440px Secret Chamber backdrop & floor (wider than 960px viewport — no right-edge gap!)
+      // Completely sealed chamber backdrop (2640px dark masonry void + 1440px secret wall) so zero main-hall parallax ever leaks!
+      this.add.rectangle(roomX + roomW / 2, GAME_HEIGHT / 2, 2640, GAME_HEIGHT + 160, 0x0b0518).setDepth(4);
       this.add.tileSprite(roomX + roomW / 2, GAME_HEIGHT / 2, roomW, GAME_HEIGHT, 'secret_room_wall').setDepth(6);
+      // Heavy stone side wings framing the room boundaries
+      this.add.rectangle(roomX - 180, GAME_HEIGHT / 2, 360, GAME_HEIGHT + 120, 0x0f0722).setDepth(48);
+      this.add.rectangle(roomX + roomW + 180, GAME_HEIGHT / 2, 360, GAME_HEIGHT + 120, 0x0f0722).setDepth(48);
+
       const floorTile = this.add.tileSprite(roomX + roomW / 2, GROUND_Y + 40, roomW, 80, 'ground').setDepth(50);
       this.physics.add.existing(floorTile, true);
       (floorTile.body as Phaser.Physics.Arcade.StaticBody).setSize(roomW, 80);
@@ -4190,8 +4488,28 @@ export class KnightPalaceScene extends Phaser.Scene {
         cr._baseY = GROUND_Y - 40;
       }
 
-      // Sudden Ambush Guardians inside the Secret Chamber (hidden ground critter + ceiling spider + cave bat)
+      if (archSpec.specialChest) {
+        const scX = roomX + 1235;
+        const sc = this.specialChests.create(
+          scX,
+          GROUND_Y - 22,
+          archSpec.specialChest.kind === 'magic' ? 'chest_magic' : 'chest_armory'
+        ) as SpecialChestSprite;
+        sc.setDepth(71);
+        sc._spec = { ...archSpec.specialChest, x: scX, y: GROUND_Y - 22 };
+        sc._opened = false;
+      }
+
+      // Grounded Ambush Guardians inside the Secret Chamber (crawling out of old sacks or crumbled wall hole!)
       const groundAmbushKind = ambushChoices[(bp.levelId + idx + 1) % 3];
+      const groundOrigin: CritterOrigin =
+        groundAmbushKind === 'rat'
+          ? 'sacks'
+          : groundAmbushKind === 'snake'
+            ? 'wall_hole'
+            : (bp.levelId + idx) % 2 === 0
+              ? 'sacks'
+              : 'wall_hole';
       this.spawnCritter({
         kind: groundAmbushKind,
         x: roomX + 690,
@@ -4199,6 +4517,7 @@ export class KnightPalaceScene extends Phaser.Scene {
         minX: roomX + 430,
         maxX: roomX + 990,
         ambush: true,
+        origin: groundOrigin,
       });
       this.spawnCritter({
         kind: 'spider',
@@ -4208,20 +4527,25 @@ export class KnightPalaceScene extends Phaser.Scene {
         maxX: roomX + 1140,
         dropY: GROUND_Y - 20,
       });
-      if ((bp.levelId + idx) % 2 === 0) {
+      if (archSpec.moonWindowBat) {
+        const winX = roomX + 940;
+        const winY = GROUND_Y - 290;
+        this.add.image(winX, winY, 'secret_moon_window').setDepth(40);
         const batCol: BatColor = bp.chapterId >= 6 ? 'obsidian' : 'amethyst';
-        const b = this.bats.create(roomX + 830, GROUND_Y - 205, `bat_${batCol}_0`) as BatSprite;
-        b.setSize(34, 24).setOffset(21, 16).setDepth(91);
+        const b = this.bats.create(winX, winY, `bat_${batCol}_0`) as BatSprite;
+        b.setSize(34, 24).setOffset(21, 16).setDepth(91).setScale(0.55).setAlpha(0.45);
         (b.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
         b._baseY = GROUND_Y - 205;
-        b._originX = roomX + 830;
+        b._originX = roomX + 860;
+        b._windowX = winX;
+        b._windowY = winY;
         b._ph = idx * 1.4;
         b._hp = cfg.batHp;
         b._maxHp = cfg.batHp;
         b._stun = 0;
         b._swoopTimer = 0;
         b._swoopCooldown = 0;
-        b._state = 'hover';
+        b._state = 'window_wait';
         b._color = batCol;
         b.anims.play(`bat_${batCol}`);
       }
@@ -4246,6 +4570,30 @@ export class KnightPalaceScene extends Phaser.Scene {
     this.physics.add.collider(this.critters, this.platforms);
     this.physics.add.collider(this.critters, this.gates);
     this.physics.add.overlap(this.player, this.critters, (_, crObj) => this.onHitCritter(crObj as CritterSprite));
+    this.physics.add.overlap(this.player, this.specialChests, (_, scObj) =>
+      this.tryOpenSpecialChest(scObj as SpecialChestSprite)
+    );
+    this.physics.add.overlap(this.magicWaves, this.guards, (wObj, gdObj) => {
+      const gd = gdObj as GuardSprite;
+      if (gd.active) this.damageGuard(gd, 3, (wObj as Phaser.Physics.Arcade.Sprite).body?.velocity.x! >= 0 ? 1 : -1);
+    });
+    this.physics.add.overlap(this.magicWaves, this.dragons, (wObj, dgObj) => {
+      const dg = dgObj as DragonSprite;
+      if (dg.active) this.damageDragon(dg, 3, (wObj as Phaser.Physics.Arcade.Sprite).body?.velocity.x! >= 0 ? 1 : -1);
+    });
+    this.physics.add.overlap(this.magicWaves, this.bats, (wObj, btObj) => {
+      const bt = btObj as BatSprite;
+      if (bt.active) this.damageBat(bt, 3, (wObj as Phaser.Physics.Arcade.Sprite).body?.velocity.x! >= 0 ? 1 : -1);
+    });
+    this.physics.add.overlap(this.magicWaves, this.critters, (wObj, crObj) => {
+      const cr = crObj as CritterSprite;
+      if (cr.active && cr._state !== 'hidden')
+        this.damageCritter(cr, 3, (wObj as Phaser.Physics.Arcade.Sprite).body?.velocity.x! >= 0 ? 1 : -1);
+    });
+    this.physics.add.overlap(this.magicWaves, this.skeletons, (_, skObj) => {
+      const sk = skObj as SkeletonSprite;
+      if (sk.active) this.destroySkeletonPermanently(sk);
+    });
     this.physics.add.overlap(this.player, this.secretVases, (_, vObj) => {
       if (this.rollTimer > 0) this.breakSecretVase(vObj as SecretVaseSprite);
     });
@@ -4603,7 +4951,7 @@ export class KnightPalaceScene extends Phaser.Scene {
 
   private damageSkeleton(sk: SkeletonSprite, dir: number): void {
     if (!sk.active || sk._collapsed) return;
-    if (this.hasFireBlade || this.hasDawnBlade) {
+    if (this.hasFireBlade || this.hasDawnBlade || this.equippedSword === 'flame' || this.equippedSword === 'dawn') {
       this.destroySkeletonPermanently(sk);
       return;
     }
@@ -5021,13 +5369,13 @@ export class KnightPalaceScene extends Phaser.Scene {
 
     for (const pb of platBodies) {
       if (pb.width < 36) continue;
-      if (pb.top < body.top - 16 || pb.top > body.top + 48) continue;
+      if (pb.top < body.top - 22 || pb.top > body.top + 56) continue;
 
       const nearLeftEdge =
-        Math.abs(body.right - pb.left) <= 22 &&
-        (this.facing > 0 || moveRight || body.velocity.y >= -60) &&
+        Math.abs(body.right - pb.left) <= 24 &&
+        (this.facing > 0 || moveRight || body.velocity.y >= -120) &&
         !hasAdjacentAtEdge(pb.left, pb.top, 'left') &&
-        !hasCeilingAbove(pb.left + 22, pb.top - 48);
+        !hasCeilingAbove(pb.left + 22, pb.top - 58);
 
       if (nearLeftEdge) {
         this.isHanging = true;
@@ -5035,23 +5383,23 @@ export class KnightPalaceScene extends Phaser.Scene {
         this.facing = 1;
         this.player.setFlipX(false);
         this.hangClimbX = pb.left + 22;
-        this.hangClimbY = pb.top - 48;
+        this.hangClimbY = pb.top - 58;
         body.setAllowGravity(false);
         this.player.setVelocity(0, 0);
         this.player.setPosition(pb.left - 14, pb.top + 8);
         this.fallPeakY = this.player.y;
         this.jumpsUsed = 0;
-        const hangAnim = !this.hasSword ? 'hang_unarmed' : this.swordDrawn ? 'hang' : 'hang_sheathed';
-        this.player.anims.play(hangAnim);
+        const animSuffix = !this.hasSword ? '_unarmed' : this.swordDrawn ? '' : '_sheathed';
+        this.player.anims.play(this.getPlayerAnimKey('hang', animSuffix));
         soundEngine.playPlatePress();
         return true;
       }
 
       const nearRightEdge =
-        Math.abs(body.left - pb.right) <= 22 &&
-        (this.facing < 0 || moveLeft || body.velocity.y >= -60) &&
+        Math.abs(body.left - pb.right) <= 24 &&
+        (this.facing < 0 || moveLeft || body.velocity.y >= -120) &&
         !hasAdjacentAtEdge(pb.right, pb.top, 'right') &&
-        !hasCeilingAbove(pb.right - 22, pb.top - 48);
+        !hasCeilingAbove(pb.right - 22, pb.top - 58);
 
       if (nearRightEdge) {
         this.isHanging = true;
@@ -5059,14 +5407,14 @@ export class KnightPalaceScene extends Phaser.Scene {
         this.facing = -1;
         this.player.setFlipX(true);
         this.hangClimbX = pb.right - 22;
-        this.hangClimbY = pb.top - 48;
+        this.hangClimbY = pb.top - 58;
         body.setAllowGravity(false);
         this.player.setVelocity(0, 0);
         this.player.setPosition(pb.right + 14, pb.top + 8);
         this.fallPeakY = this.player.y;
         this.jumpsUsed = 0;
-        const hangAnim = !this.hasSword ? 'hang_unarmed' : this.swordDrawn ? 'hang' : 'hang_sheathed';
-        this.player.anims.play(hangAnim);
+        const animSuffix = !this.hasSword ? '_unarmed' : this.swordDrawn ? '' : '_sheathed';
+        this.player.anims.play(this.getPlayerAnimKey('hang', animSuffix));
         soundEngine.playPlatePress();
         return true;
       }
@@ -5216,7 +5564,88 @@ export class KnightPalaceScene extends Phaser.Scene {
       bossMaxHp: this.boss ? this.boss._maxHp : cfg.bossHp,
       bossPhase: this.boss ? this.boss._phase : 1,
       deathReason: this.deathReason,
+      magicCards: { ...this.magicCards },
+      equippedOutfit: this.equippedOutfit,
+      equippedSword: this.equippedSword,
+      equippedShield: this.equippedShield,
+      unlockedOutfits: [...this.unlockedOutfits],
+      unlockedSwords: [...this.unlockedSwords],
+      unlockedShields: [...this.unlockedShields],
     });
+  }
+
+  private tryOpenSpecialChest(sc: SpecialChestSprite): void {
+    if (!sc.active || sc._opened) return;
+    sc._opened = true;
+    const spec = sc._spec;
+    const cx = sc.x;
+    const cy = sc.y;
+    sc.destroy();
+    soundEngine.playGearUnlock();
+    this.addCombo(140);
+    this.spawnShockwave(cx, cy, spec.kind === 'magic' ? 0xd946ef : 0x10b981, 4.2);
+    this.spawnJewelBurst(cx, cy, spec.kind === 'magic' ? 0xf0abfc : 0xfde047, 24);
+    this.cameras.main.flash(140, 220, 245, 255);
+
+    if (spec.kind === 'magic') {
+      const card = spec.magicCard ?? 'fire_wave';
+      this.magicCards[card] = Math.min(9, (this.magicCards[card] ?? 0) + 2);
+      const floatIcon = this.add.image(cx, cy - 12, `card_${card}`).setDepth(180);
+      this.tweens.add({ targets: floatIcon, y: cy - 64, alpha: 0, duration: 900, onComplete: () => floatIcon.destroy() });
+      const cardNameMap: Record<MagicCardKind, keyof Translations> = {
+        fire_wave: 'magicFireWave',
+        frost_nova: 'magicFrostNova',
+        sand_slow: 'magicSandSlow',
+        lightning: 'magicLightning',
+      };
+      this.callbacks.onBanner('magicChestMsg', 'sapphire', cardNameMap[card]);
+    } else {
+      const cat = spec.gearCategory ?? 'sword';
+      const id = spec.gearId ?? 'scimitar';
+      if (cat === 'outfit') {
+        const o = id as KnightOutfit;
+        if (!this.unlockedOutfits.includes(o)) this.unlockedOutfits.push(o);
+        this.equippedOutfit = o;
+        const map: Record<KnightOutfit, keyof Translations> = {
+          royal: 'outfitRoyal',
+          crimson: 'outfitCrimson',
+          emerald: 'outfitEmerald',
+          sultan: 'outfitSultan',
+        };
+        this.callbacks.onBanner('armoryChestMsg', 'emerald', map[o]);
+      } else if (cat === 'sword') {
+        const s = id as SwordStyle;
+        if (!this.unlockedSwords.includes(s)) this.unlockedSwords.push(s);
+        this.equippedSword = s;
+        if (!this.hasSword) {
+          this.hasSword = true;
+          this.swordDrawn = true;
+        }
+        const map: Record<SwordStyle, keyof Translations> = {
+          royal: 'swordRoyal',
+          scimitar: 'swordScimitar',
+          flame: 'swordFlame',
+          dawn: 'swordDawn',
+        };
+        this.callbacks.onBanner('armoryChestMsg', 'gold', map[s]);
+      } else {
+        const sh = id as ShieldStyle;
+        if (!this.unlockedShields.includes(sh)) this.unlockedShields.push(sh);
+        this.equippedShield = sh;
+        this.playerShieldSprite?.setTexture(`shield_${sh}`);
+        const map: Record<ShieldStyle, keyof Translations> = {
+          oak: 'shieldRoyal',
+          sapphire: 'shieldSapphire',
+          silver: 'shieldSilver',
+          aegis: 'shieldAegis',
+        };
+        this.callbacks.onBanner('armoryChestMsg', 'silver', map[sh]);
+      }
+      this.score += 250;
+    }
+
+    this.persistGearAndMagic();
+    this.emitSnapshot();
   }
 
   private spawnCritter(spec: CritterSpec): CritterSprite {
@@ -5234,6 +5663,13 @@ export class KnightPalaceScene extends Phaser.Scene {
     cr._dropY = spec.dropY ?? GROUND_Y - 20;
     cr._lungeTimer = 0;
     cr._cooldown = 0;
+    cr._origin = spec.origin;
+
+    if (spec.origin === 'sacks') {
+      cr._propSprite = this.add.image(spec.x, GROUND_Y, 'prop_sacks').setOrigin(0.5, 1).setDepth(71);
+    } else if (spec.origin === 'wall_hole') {
+      cr._propSprite = this.add.image(spec.x, GROUND_Y, 'wall_crack_hole').setOrigin(0.5, 1).setDepth(47);
+    }
 
     const body = cr.body as Phaser.Physics.Arcade.Body;
     if (spec.kind === 'spider') {
@@ -5246,6 +5682,7 @@ export class KnightPalaceScene extends Phaser.Scene {
       if (spec.ambush) {
         cr._state = 'hidden';
         cr.setVisible(false);
+        cr.setAlpha(0);
         body.setAllowGravity(false);
         body.enable = false;
       } else {
@@ -5275,16 +5712,32 @@ export class KnightPalaceScene extends Phaser.Scene {
       const distY = Math.abs(this.player.y - cr.y);
 
       if (cr._state === 'hidden') {
-        if (distX < 195 && Math.abs(this.player.y - cr._baseY) < 88) {
+        if (distX < 215 && Math.abs(this.player.y - cr._baseY) < 92) {
           cr._state = 'emerge';
           cr.setVisible(true);
+          cr.setScale(cr._origin ? 0.5 : 1);
           const body = cr.body as Phaser.Physics.Arcade.Body;
           body.enable = true;
           body.setAllowGravity(true);
-          cr.setVelocity(this.player.x >= cr.x ? 95 : -95, -240);
-          soundEngine.playCritterAmbush();
-          this.spawnJewelBurst(cr.x, cr.y, 0x10b981, 14);
-          this.callbacks.onBanner('ambushMsg', 'ruby');
+          const dir = this.player.x >= cr.x ? 1 : -1;
+          cr._dir = dir;
+          cr.setFlipX(dir < 0);
+          cr.setVelocity(dir * 125, cr._origin ? -120 : -230);
+          this.tweens.add({ targets: cr, alpha: 1, scale: 1, duration: 220, ease: 'Quad.out' });
+          if (cr._origin === 'sacks') {
+            cr._propSprite?.setTexture('prop_sacks_open');
+            soundEngine.playSackRustle();
+            this.spawnJewelBurst(cr.x, GROUND_Y - 14, 0xd6b888, 14);
+            this.callbacks.onBanner('sackAmbushMsg', 'bronze');
+          } else if (cr._origin === 'wall_hole') {
+            soundEngine.playCrumble();
+            this.spawnJewelBurst(cr.x, GROUND_Y - 18, 0x64748b, 14);
+            this.callbacks.onBanner('wallHoleAmbushMsg', 'emerald');
+          } else {
+            soundEngine.playCritterAmbush();
+            this.spawnJewelBurst(cr.x, cr.y, 0x10b981, 14);
+            this.callbacks.onBanner('ambushMsg', 'ruby');
+          }
         }
         return;
       }

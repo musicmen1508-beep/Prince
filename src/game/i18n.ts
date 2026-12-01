@@ -151,6 +151,35 @@ export interface Translations {
   autoBlockMsg: string;
   vaseBreakMsg: string;
   ambushMsg: string;
+  sackAmbushMsg: string;
+  wallHoleAmbushMsg: string;
+  moonBatAmbushMsg: string;
+  magicChestMsg: string;
+  armoryChestMsg: string;
+  noMagicCardMsg: string;
+  magicFireWave: string;
+  magicFrostNova: string;
+  magicSandSlow: string;
+  magicLightning: string;
+  outfitRoyal: string;
+  outfitCrimson: string;
+  outfitEmerald: string;
+  outfitSultan: string;
+  swordRoyal: string;
+  swordScimitar: string;
+  swordFlame: string;
+  swordDawn: string;
+  shieldRoyal: string;
+  shieldSapphire: string;
+  shieldSilver: string;
+  shieldAegis: string;
+  armoryTitle: string;
+  armoryOutfits: string;
+  armorySwords: string;
+  armoryShields: string;
+  armoryEquipped: string;
+  armoryLocked: string;
+  magicCardsLabel: string;
   chapterCutscenes: {
     princessLine: string;
     jaffarLine: string;
@@ -333,6 +362,35 @@ export const DICT: Record<Lang, Translations> = {
     autoBlockMsg: 'ЩИТ ОТБИЛ УДАР!',
     vaseBreakMsg: 'В АМФОРЕ НАЙДЕНА ДОБЫЧА!',
     ambushMsg: 'ОСТОРОЖНО — ЗАСАДА В ТАЙНИКЕ!',
+    sackAmbushMsg: 'ИЗ СТАРЫХ МЕШКОВ КТО-ТО ВЫПОЛЗАЕТ!',
+    wallHoleAmbushMsg: 'ИЗ ПРОЛОМА В СТЕНЕ ВЫРВАЛАСЬ ЗАСАДА!',
+    moonBatAmbushMsg: 'ИЗ ОКНА ПОД ЛУНОЙ ВЛЕТЕЛА ЛЕТУЧАЯ МЫШЬ!',
+    magicChestMsg: 'МАГИЧЕСКАЯ КАРТА:',
+    armoryChestMsg: 'НАЙДЕНО СНАРЯЖЕНИЕ:',
+    noMagicCardMsg: 'НЕТ ЗАРЯДОВ ЭТОЙ МАГИЧЕСКОЙ КАРТЫ!',
+    magicFireWave: 'Огненная волна',
+    magicFrostNova: 'Ледяной взрыв',
+    magicSandSlow: 'Пески времени',
+    magicLightning: 'Небесная молния',
+    outfitRoyal: 'Латы Стража',
+    outfitCrimson: 'Багряный Рыцарь',
+    outfitEmerald: 'Изумрудный Ассасин',
+    outfitSultan: 'Паладин Султана',
+    swordRoyal: 'Сталь Дворца',
+    swordScimitar: 'Персидский Ятаган',
+    swordFlame: 'Огненный Клинок',
+    swordDawn: 'Клинок Рассвета',
+    shieldRoyal: 'Дубовый Щит',
+    shieldSapphire: 'Сапфировый Щит',
+    shieldSilver: 'Зеркальный Щит',
+    shieldAegis: 'Эгида Султана',
+    armoryTitle: 'Арсенал рыцаря',
+    armoryOutfits: 'Костюмы',
+    armorySwords: 'Мечи',
+    armoryShields: 'Щиты',
+    armoryEquipped: 'Надето',
+    armoryLocked: 'Сундук в тайнике',
+    magicCardsLabel: 'Магия (1-4)',
     chapterCutscenes: [
       {
         princessLine: 'Мой рыцарь, Джаффар перевернул Песочные Часы… Поспеши выбраться из темницы!',
@@ -570,6 +628,35 @@ export const DICT: Record<Lang, Translations> = {
     autoBlockMsg: 'SHIELD BLOCKED THE BLOW!',
     vaseBreakMsg: 'AMPHORA TREASURE FOUND!',
     ambushMsg: 'BEWARE — AMBUSH!',
+    sackAmbushMsg: 'SOMETHING CRAWLED OUT OF THE OLD SACKS!',
+    wallHoleAmbushMsg: 'CREATURE SLITHERED FROM THE CRUMBLED WALL!',
+    moonBatAmbushMsg: 'A CAVE BAT SWOOPED IN THROUGH THE MOONLIT WINDOW!',
+    magicChestMsg: 'MAGIC CARD ACQUIRED:',
+    armoryChestMsg: 'ARMORY GEAR UNLOCKED:',
+    noMagicCardMsg: 'NO CHARGES LEFT FOR THIS MAGIC CARD!',
+    magicFireWave: 'Fire Wave',
+    magicFrostNova: 'Frost Nova',
+    magicSandSlow: 'Time Sands',
+    magicLightning: 'Sky Lightning',
+    outfitRoyal: 'Royal Steel',
+    outfitCrimson: 'Crimson Slayer',
+    outfitEmerald: 'Emerald Nomad',
+    outfitSultan: 'Sultan Paladin',
+    swordRoyal: 'Palace Steel',
+    swordScimitar: 'Persian Scimitar',
+    swordFlame: 'Ember Blade',
+    swordDawn: 'Blade of Dawn',
+    shieldRoyal: 'Oak Heater',
+    shieldSapphire: 'Sapphire Kite',
+    shieldSilver: 'Mirror Shield',
+    shieldAegis: 'Sultan Aegis',
+    armoryTitle: 'Knight Armory',
+    armoryOutfits: 'Costumes',
+    armorySwords: 'Swords',
+    armoryShields: 'Shields',
+    armoryEquipped: 'Equipped',
+    armoryLocked: 'Hidden Chest',
+    magicCardsLabel: 'Magic (1-4)',
     chapterCutscenes: [
       {
         princessLine: 'My knight, Jaffar has turned the Hourglass… Escape the dungeon before the sands run out!',

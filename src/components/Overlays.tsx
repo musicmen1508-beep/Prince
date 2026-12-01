@@ -1,15 +1,20 @@
 import {
   BookOpen,
+  Check,
   ChevronRight,
   Compass,
   Crown,
   Globe,
   Home,
+  Lock,
   Map,
   Play,
   RotateCcw,
+  Shield,
+  Shirt,
   Smartphone,
   Sparkles,
+  Sword,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -17,7 +22,7 @@ import { motion } from 'motion/react';
 import { getCampaignLevel } from '../game/campaignData';
 import { Translations } from '../game/i18n';
 import { DIFFICULTY_CONFIG } from '../game/levelData';
-import { CampaignProgress, Difficulty, GameSnapshot, Lang } from '../game/types';
+import { CampaignProgress, Difficulty, GameSnapshot, KnightOutfit, Lang, ShieldStyle, SwordStyle } from '../game/types';
 import { KnightPortrait, PrincessPortrait } from './CharacterPortrait';
 
 export type TouchMode = 'auto' | 'on' | 'off';
@@ -43,6 +48,7 @@ interface OverlaysProps {
   onToggleLang: () => void;
   onToggleMute: () => void;
   onCycleTouch: () => void;
+  onEquipGear: (category: 'outfit' | 'sword' | 'shield', id: string) => void;
   onWatchStory?: () => void;
 }
 
@@ -73,6 +79,7 @@ export function Overlays({
   onToggleLang,
   onToggleMute,
   onCycleTouch,
+  onEquipGear,
   onWatchStory,
 }: OverlaysProps) {
   const {
@@ -273,6 +280,8 @@ export function Overlays({
             </div>
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-amber-200/90">
               <span>{t.ctrlSheath}</span>
+              <span aria-hidden="true">·</span>
+              <span>{t.magicCardsLabel}</span>
             </div>
             <p className="text-amber-300/90 font-medium inline-flex items-center justify-center gap-1.5 mt-1">
               <Sparkles className="w-3.5 h-3.5" />
@@ -285,16 +294,35 @@ export function Overlays({
   }
 
   if (phase === 'paused') {
+    const outfitOptions: { id: KnightOutfit; label: string }[] = [
+      { id: 'royal', label: t.outfitRoyal },
+      { id: 'crimson', label: t.outfitCrimson },
+      { id: 'emerald', label: t.outfitEmerald },
+      { id: 'sultan', label: t.outfitSultan },
+    ];
+    const swordOptions: { id: SwordStyle; label: string }[] = [
+      { id: 'royal', label: t.swordRoyal },
+      { id: 'scimitar', label: t.swordScimitar },
+      { id: 'flame', label: t.swordFlame },
+      { id: 'dawn', label: t.swordDawn },
+    ];
+    const shieldOptions: { id: ShieldStyle; label: string }[] = [
+      { id: 'oak', label: t.shieldRoyal },
+      { id: 'sapphire', label: t.shieldSapphire },
+      { id: 'silver', label: t.shieldSilver },
+      { id: 'aegis', label: t.shieldAegis },
+    ];
+
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.16 }}
-          className="palace-panel w-full max-w-md rounded-3xl p-7 text-center"
+          className="palace-panel w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl p-6 sm:p-7 text-center"
         >
-          <h2 className="font-display text-3xl font-extrabold text-amber-300 mb-2">{t.pauseTitle}</h2>
-          <p className="text-sm text-amber-100/75 mb-6">{t.pauseSubtitle}</p>
+          <h2 className="font-display text-3xl font-extrabold text-amber-300 mb-1.5">{t.pauseTitle}</h2>
+          <p className="text-sm text-amber-100/75 mb-5">{t.pauseSubtitle}</p>
 
           <div className="flex flex-col gap-3 mb-4">
             <button
@@ -315,7 +343,126 @@ export function Overlays({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+          {/* Knight Armory Selector */}
+          <div className="mb-4 rounded-2xl border border-amber-400/25 bg-[#0e0722]/80 p-3 text-left">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2 text-center">
+              {t.armoryTitle}
+            </div>
+            <div className="flex flex-col gap-2 text-[11px]">
+              {/* Outfits */}
+              <div>
+                <div className="flex items-center gap-1 text-amber-200/75 font-semibold mb-1">
+                  <Shirt className="w-3 h-3 text-amber-300" />
+                  <span>{t.armoryOutfits}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {outfitOptions.map((opt) => {
+                    const unlocked = snapshot.unlockedOutfits.includes(opt.id);
+                    const equipped = snapshot.equippedOutfit === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!unlocked}
+                        onClick={() => onEquipGear('outfit', opt.id)}
+                        title={unlocked ? opt.label : t.armoryLocked}
+                        className={`rounded-lg px-2 py-1.5 border flex items-center justify-between gap-1 font-semibold transition-colors ${
+                          equipped
+                            ? 'border-amber-300 bg-amber-500/20 text-amber-100'
+                            : unlocked
+                              ? 'border-amber-400/25 bg-[#190e36]/80 text-amber-100/80 hover:border-amber-300/55 cursor-pointer'
+                              : 'border-slate-700/40 bg-[#100920]/50 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        {equipped ? (
+                          <Check className="w-3 h-3 text-amber-300 shrink-0" />
+                        ) : !unlocked ? (
+                          <Lock className="w-3 h-3 opacity-60 shrink-0" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Swords */}
+              <div>
+                <div className="flex items-center gap-1 text-amber-200/75 font-semibold mb-1">
+                  <Sword className="w-3 h-3 text-amber-300" />
+                  <span>{t.armorySwords}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {swordOptions.map((opt) => {
+                    const unlocked = snapshot.unlockedSwords.includes(opt.id);
+                    const equipped = snapshot.equippedSword === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!unlocked}
+                        onClick={() => onEquipGear('sword', opt.id)}
+                        title={unlocked ? opt.label : t.armoryLocked}
+                        className={`rounded-lg px-2 py-1.5 border flex items-center justify-between gap-1 font-semibold transition-colors ${
+                          equipped
+                            ? 'border-amber-300 bg-amber-500/20 text-amber-100'
+                            : unlocked
+                              ? 'border-amber-400/25 bg-[#190e36]/80 text-amber-100/80 hover:border-amber-300/55 cursor-pointer'
+                              : 'border-slate-700/40 bg-[#100920]/50 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        {equipped ? (
+                          <Check className="w-3 h-3 text-amber-300 shrink-0" />
+                        ) : !unlocked ? (
+                          <Lock className="w-3 h-3 opacity-60 shrink-0" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Shields */}
+              <div>
+                <div className="flex items-center gap-1 text-amber-200/75 font-semibold mb-1">
+                  <Shield className="w-3 h-3 text-sky-300" />
+                  <span>{t.armoryShields}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {shieldOptions.map((opt) => {
+                    const unlocked = snapshot.unlockedShields.includes(opt.id);
+                    const equipped = snapshot.equippedShield === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!unlocked}
+                        onClick={() => onEquipGear('shield', opt.id)}
+                        title={unlocked ? opt.label : t.armoryLocked}
+                        className={`rounded-lg px-2 py-1.5 border flex items-center justify-between gap-1 font-semibold transition-colors ${
+                          equipped
+                            ? 'border-sky-300 bg-sky-500/20 text-sky-100'
+                            : unlocked
+                              ? 'border-amber-400/25 bg-[#190e36]/80 text-amber-100/80 hover:border-sky-300/55 cursor-pointer'
+                              : 'border-slate-700/40 bg-[#100920]/50 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        {equipped ? (
+                          <Check className="w-3 h-3 text-sky-300 shrink-0" />
+                        ) : !unlocked ? (
+                          <Lock className="w-3 h-3 opacity-60 shrink-0" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
             <button
               type="button"
               onClick={onOpenChapterMap}

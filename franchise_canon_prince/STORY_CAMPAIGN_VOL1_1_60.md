@@ -1,0 +1,17 @@
+# Story Campaign Vol. 1 (1–60)
+
+Status: NOT_STARTED
+Canon status: EMPTY TEMPLATE
+Last updated: 2026-12-01
+
+Placeholder document for the first volume of campaign story documentation (entries 1–60).
+
+## Future Content
+
+This document is intentionally empty.
+Content will be added gradually after the Prince game concept is defined.
+Do not treat planned content as implemented content.
+
+## Change Log
+
+- Initial empty template created.

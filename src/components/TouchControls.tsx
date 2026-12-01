@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, Repeat, Shield, Sword, Wind } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, Repeat, Shield, Sparkles, Sword, Wind } from 'lucide-react';
 import { Translations } from '../game/i18n';
-import { VirtualInputState, WeaponType } from '../game/types';
+import { MagicCardKind, VirtualInputState, WeaponType } from '../game/types';
 
 interface TouchControlsProps {
   virtualInputRef: { current: VirtualInputState };
@@ -8,6 +8,8 @@ interface TouchControlsProps {
   hasSword: boolean;
   swordDrawn: boolean;
   nearArchway: 'enter' | 'exit' | null;
+  magicCards: Record<MagicCardKind, number>;
+  onCastMagic: (kind: MagicCardKind) => void;
   t: Translations;
 }
 
@@ -17,8 +19,13 @@ export function TouchControls({
   hasSword,
   swordDrawn,
   nearArchway,
+  magicCards,
+  onCastMagic,
   t,
 }: TouchControlsProps) {
+  const firstAvailableCard = (['fire_wave', 'frost_nova', 'sand_slow', 'lightning'] as MagicCardKind[]).find(
+    (k) => (magicCards?.[k] ?? 0) > 0
+  );
   const setFlag = (key: keyof VirtualInputState, val: boolean) => {
     virtualInputRef.current[key] = val;
   };
@@ -102,6 +109,20 @@ export function TouchControls({
               >
                 <DoorOpen className="w-4 h-4" />
                 <span>{nearArchway === 'enter' ? t.enterArchBtn : t.exitArchBtn}</span>
+              </button>
+            )}
+            {firstAvailableCard && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onCastMagic(firstAvailableCard);
+                }}
+                className="palace-hud-chip h-12 px-2.5 rounded-xl flex items-center justify-center gap-1 text-violet-200 border-violet-400/55 active:scale-95"
+                aria-label={t.magicCardsLabel}
+              >
+                <Sparkles className="w-4 h-4 text-violet-300" />
+                <span className="text-xs font-bold tabular-nums">{magicCards[firstAvailableCard]}</span>
               </button>
             )}
             {hasSword && (

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DISTRICTS, DistrictMeta, GAME_HEIGHT, GAME_WIDTH } from './levelData';
-import { BatColor, DragonBreed, GargoyleColor, GuardColor } from './types';
+import { BatColor, DragonBreed, GargoyleColor, GuardColor, KnightOutfit } from './types';
 
 function makeCanvas(scene: Phaser.Scene, key: string, w: number, h: number) {
   if (scene.textures.exists(key)) {
@@ -556,14 +556,16 @@ export function buildJewelTextures(scene: Phaser.Scene): void {
     refresh();
   });
 
-  // 14. Jewel Treasure Chests
-  (['simple', 'bronze', 'silver', 'gold'] as const).forEach((t) => {
+  // 14. Jewel Treasure Chests (+ Magic & Armory Chests)
+  (['simple', 'bronze', 'silver', 'gold', 'magic', 'armory'] as const).forEach((t) => {
     const { ctx, refresh } = makeCanvas(scene, `chest_${t}`, 58, 48);
     const cfg = {
       simple: { b1: '#b45309', b2: '#78350f', trim: '#fbbf24', gem: null },
       bronze: { b1: '#ea580c', b2: '#7c2d12', trim: '#fed7aa', gem: ['#fed7aa', '#f97316', '#7c2d12', 'rgba(249,115,22,0.5)'] },
       silver: { b1: '#cbd5e1', b2: '#475569', trim: '#f8fafc', gem: ['#e0f2fe', '#38bdf8', '#0369a1', 'rgba(56,189,248,0.55)'] },
       gold: { b1: '#fde047', b2: '#b45309', trim: '#fffbeb', gem: ['#fecdd3', '#f43f5e', '#9f1239', 'rgba(250,204,21,0.65)'] },
+      magic: { b1: '#7e22ce', b2: '#3b0764', trim: '#f0abfc', gem: ['#fae8ff', '#d946ef', '#701a75', 'rgba(217,70,239,0.72)'] },
+      armory: { b1: '#0f766e', b2: '#134e4a', trim: '#fde047', gem: ['#d1fae5', '#10b981', '#065f46', 'rgba(16,185,129,0.7)'] },
     }[t];
 
     // Drop shadow
@@ -611,23 +613,28 @@ export function buildJewelTextures(scene: Phaser.Scene): void {
   // 16. Angel Guardian
   drawAngelTexture(scene);
 
-  // 17. Knight Animations (drawn, sheathed, unarmed + climb frames)
+  // 17. Knight Animations across 4 Outfits (drawn, sheathed, unarmed + 3-frame climb)
   const bladeStates = [
-    { state: 'drawn' as const, prefix: 'k_' },
-    { state: 'sheathed' as const, prefix: 'k_sheathed_' },
-    { state: 'unarmed' as const, prefix: 'k_unarmed_' },
+    { state: 'drawn' as const, sub: '' },
+    { state: 'sheathed' as const, sub: 'sheathed_' },
+    { state: 'unarmed' as const, sub: 'unarmed_' },
   ];
-  bladeStates.forEach(({ state, prefix }) => {
-    drawKnightFrame(scene, `${prefix}stand`, 0, 'stand', state);
-    drawKnightFrame(scene, `${prefix}jump`, 0, 'jump', state);
-    drawKnightFrame(scene, `${prefix}hang`, 0, 'hang', state);
-    drawKnightFrame(scene, `${prefix}crouch`, 0, 'crouch', state);
-    drawKnightFrame(scene, `${prefix}climb0`, 0, 'climb', state);
-    drawKnightFrame(scene, `${prefix}climb1`, 1, 'climb', state);
-    for (let i = 0; i < 4; i++) drawKnightFrame(scene, `${prefix}idle${i}`, i, 'idle', state);
-    for (let i = 0; i < 8; i++) drawKnightFrame(scene, `${prefix}run${i}`, i, 'run', state);
+  (['royal', 'crimson', 'emerald', 'sultan'] as const).forEach((outfit) => {
+    const outPrefix = outfit === 'royal' ? 'k_' : `k_${outfit}_`;
+    bladeStates.forEach(({ state, sub }) => {
+      const prefix = `${outPrefix}${sub}`;
+      drawKnightFrame(scene, `${prefix}stand`, 0, 'stand', state, outfit);
+      drawKnightFrame(scene, `${prefix}jump`, 0, 'jump', state, outfit);
+      drawKnightFrame(scene, `${prefix}hang`, 0, 'hang', state, outfit);
+      drawKnightFrame(scene, `${prefix}crouch`, 0, 'crouch', state, outfit);
+      drawKnightFrame(scene, `${prefix}climb0`, 0, 'climb', state, outfit);
+      drawKnightFrame(scene, `${prefix}climb1`, 1, 'climb', state, outfit);
+      drawKnightFrame(scene, `${prefix}climb2`, 2, 'climb', state, outfit);
+      for (let i = 0; i < 4; i++) drawKnightFrame(scene, `${prefix}idle${i}`, i, 'idle', state, outfit);
+      for (let i = 0; i < 8; i++) drawKnightFrame(scene, `${prefix}run${i}`, i, 'run', state, outfit);
+    });
+    for (let i = 0; i < 5; i++) drawKnightFrame(scene, `${outPrefix}atk${i}`, i, 'attack', 'drawn', outfit);
   });
-  for (let i = 0; i < 5; i++) drawKnightFrame(scene, `k_atk${i}`, i, 'attack', 'drawn');
 
   // 18. Multi-Color Dragon Breeds + Boss Sultan Dragon + Colored Fireballs
   (['crimson', 'emerald', 'sapphire', 'gold'] as const).forEach((breed) => {
@@ -978,8 +985,116 @@ function drawKnightFrame(
   key: string,
   frame: number,
   mode: 'stand' | 'idle' | 'run' | 'jump' | 'attack' | 'hang' | 'crouch' | 'climb',
-  bladeState: 'drawn' | 'sheathed' | 'unarmed' = 'drawn'
+  bladeState: 'drawn' | 'sheathed' | 'unarmed' = 'drawn',
+  outfit: KnightOutfit = 'royal'
 ) {
+  const pal = {
+    royal: {
+      backThigh: '#1e293b',
+      backShin: '#334155',
+      backGreave: '#64748b',
+      frontThigh: '#334155',
+      frontShin: '#475569',
+      frontGreave: '#94a3b8',
+      bootDark: '#451a03',
+      bootMain: '#78350f',
+      bootLight: '#b45309',
+      armDark: '#64748b',
+      armLight: '#cbd5e1',
+      shoulder: '#475569',
+      armor0: '#f1f5f9',
+      armor1: '#64748b',
+      armor2: '#334155',
+      belt: '#d97706',
+      gem: '#38bdf8',
+      helm0: '#f8fafc',
+      helm1: '#94a3b8',
+      helm2: '#475569',
+      visor: '#38bdf8',
+      plume0: '#fb7185',
+      plume1: '#be123c',
+      trim: '#fbbf24',
+    },
+    crimson: {
+      backThigh: '#450a0a',
+      backShin: '#7f1d1d',
+      backGreave: '#b91c1c',
+      frontThigh: '#7f1d1d',
+      frontShin: '#991b1b',
+      frontGreave: '#dc2626',
+      bootDark: '#270909',
+      bootMain: '#581c1c',
+      bootLight: '#991b1b',
+      armDark: '#991b1b',
+      armLight: '#fca5a5',
+      shoulder: '#7f1d1d',
+      armor0: '#fca5a5',
+      armor1: '#b91c1c',
+      armor2: '#450a0a',
+      belt: '#f59e0b',
+      gem: '#fde047',
+      helm0: '#fecaca',
+      helm1: '#b91c1c',
+      helm2: '#450a0a',
+      visor: '#fbbf24',
+      plume0: '#fef08a',
+      plume1: '#f97316',
+      trim: '#fde047',
+    },
+    emerald: {
+      backThigh: '#064e3b',
+      backShin: '#065f46',
+      backGreave: '#10b981',
+      frontThigh: '#065f46',
+      frontShin: '#047857',
+      frontGreave: '#34d399',
+      bootDark: '#1c1917',
+      bootMain: '#3f6212',
+      bootLight: '#65a30d',
+      armDark: '#047857',
+      armLight: '#6ee7b7',
+      shoulder: '#064e3b',
+      armor0: '#a7f3d0',
+      armor1: '#059669',
+      armor2: '#064e3b',
+      belt: '#fbbf24',
+      gem: '#f43f5e',
+      helm0: '#d1fae5',
+      helm1: '#10b981',
+      helm2: '#064e3b',
+      visor: '#5eead4',
+      plume0: '#5eead4',
+      plume1: '#0f766e',
+      trim: '#34d399',
+    },
+    sultan: {
+      backThigh: '#451a03',
+      backShin: '#78350f',
+      backGreave: '#d97706',
+      frontThigh: '#78350f',
+      frontShin: '#b45309',
+      frontGreave: '#fbbf24',
+      bootDark: '#451a03',
+      bootMain: '#92400e',
+      bootLight: '#f59e0b',
+      armDark: '#b45309',
+      armLight: '#fde68a',
+      shoulder: '#92400e',
+      armor0: '#fef9c3',
+      armor1: '#f59e0b',
+      armor2: '#78350f',
+      belt: '#7c3aed',
+      gem: '#c084fc',
+      helm0: '#fef9c3',
+      helm1: '#f59e0b',
+      helm2: '#92400e',
+      visor: '#38bdf8',
+      plume0: '#e879f9',
+      plume1: '#7e22ce',
+      trim: '#fef08a',
+    },
+  }[outfit];
+
   const { ctx, refresh } = makeCanvas(scene, key, 104, 114);
   const cx = 52;
   const cy =
@@ -989,8 +1104,10 @@ function drawKnightFrame(
         ? 69
         : mode === 'climb'
           ? frame === 0
-            ? 56
-            : 46
+            ? 58
+            : frame === 1
+              ? 48
+              : 39
           : 58;
 
   let bob = 0;
@@ -1013,7 +1130,7 @@ function drawKnightFrame(
   } else if (mode === 'hang') {
     torsoLean = -0.06;
   } else if (mode === 'climb') {
-    torsoLean = frame === 0 ? 0.22 : 0.3;
+    torsoLean = frame === 0 ? 0.22 : frame === 1 ? 0.32 : 0.14;
   }
 
   const y = cy - bob;
@@ -1091,23 +1208,32 @@ function drawKnightFrame(
     bAnkleY = hipY + 28;
   } else if (mode === 'climb') {
     if (frame === 0) {
-      fKneeX = cx + 13;
-      fKneeY = hipY + 4;
-      fAnkleX = cx + 10;
-      fAnkleY = hipY + 16;
+      fKneeX = cx + 14;
+      fKneeY = hipY + 3;
+      fAnkleX = cx + 11;
+      fAnkleY = hipY + 15;
       bKneeX = cx - 4;
       bKneeY = hipY + 13;
       bAnkleX = cx - 6;
       bAnkleY = hipY + 25;
+    } else if (frame === 1) {
+      fKneeX = cx + 13;
+      fKneeY = hipY + 9;
+      fAnkleX = cx + 10;
+      fAnkleY = hipY + 22;
+      bKneeX = cx - 1;
+      bKneeY = hipY + 10;
+      bAnkleX = cx - 5;
+      bAnkleY = hipY + 23;
     } else {
-      fKneeX = cx + 12;
-      fKneeY = hipY + 11;
-      fAnkleX = cx + 9;
-      fAnkleY = hipY + 24;
-      bKneeX = cx - 2;
-      bKneeY = hipY + 12;
+      fKneeX = cx + 8;
+      fKneeY = hipY + 13;
+      fAnkleX = cx + 6;
+      fAnkleY = hipY + 28;
+      bKneeX = cx - 4;
+      bKneeY = hipY + 14;
       bAnkleX = cx - 7;
-      bAnkleY = hipY + 25;
+      bAnkleY = hipY + 28;
     }
   } else if (mode === 'attack') {
     const p = frame / 4;
@@ -1131,42 +1257,42 @@ function drawKnightFrame(
     bAnkleX,
     bAnkleY,
     bBootAng,
-    '#1e293b',
-    '#334155',
-    '#64748b',
-    '#451a03',
-    '#78350f'
+    pal.backThigh,
+    pal.backShin,
+    pal.backGreave,
+    pal.bootDark,
+    pal.bootMain
   );
 
-  // 2. Back Arm (Left/Shield Arm: shoulder -> elbow -> forearm -> hand + kite shield)
+  // 2. Back Arm (Left/Shield Arm: shoulder -> elbow -> forearm -> hand)
   const shBackX = cx - 10;
   const shBackY = y - 13;
   if (mode === 'hang' || mode === 'climb') {
-    const gripY = mode === 'hang' ? y - 55 : frame === 0 ? y - 34 : y - 18;
+    const gripY = mode === 'hang' ? y - 55 : frame === 0 ? y - 34 : frame === 1 ? y - 18 : y - 4;
     const elbX = cx - 13;
     const elbY = (shBackY + gripY) * 0.52;
-    drawTaperedSegment(ctx, shBackX, shBackY, elbX, elbY, 3.6, 3.0, '#64748b', '#0f172a');
-    drawTaperedSegment(ctx, elbX, elbY, cx - 8, gripY, 2.9, 2.5, '#94a3b8', '#0f172a');
-    ctx.fillStyle = '#cbd5e1';
+    drawTaperedSegment(ctx, shBackX, shBackY, elbX, elbY, 3.6, 3.0, pal.armDark, '#0f172a');
+    drawTaperedSegment(ctx, elbX, elbY, cx - 8, gripY, 2.9, 2.5, pal.armLight, '#0f172a');
+    ctx.fillStyle = pal.armLight;
     ctx.beginPath();
     ctx.arc(elbX, elbY, 3.2, 0, Math.PI * 2);
     ctx.fill();
-    drawArticulatedHand(ctx, cx - 8, gripY, 0, '#e2e8f0', '#cbd5e1', 'ledge');
+    drawArticulatedHand(ctx, cx - 8, gripY, 0, '#fed7aa', '#fdba74', 'ledge');
   } else {
     const armSwing = mode === 'run' ? Math.sin(runPhase) * 7 : 0;
     const elbX = cx - 15 - armSwing * 0.35;
     const elbY = y - 2 + Math.abs(armSwing) * 0.2;
     const handX = cx - 18 - armSwing * 0.6;
     const handY = y + 8;
-    drawTaperedSegment(ctx, shBackX, shBackY, elbX, elbY, 3.6, 3.0, '#64748b', '#0f172a');
-    drawTaperedSegment(ctx, elbX, elbY, handX, handY, 2.9, 2.5, '#94a3b8', '#0f172a');
+    drawTaperedSegment(ctx, shBackX, shBackY, elbX, elbY, 3.6, 3.0, pal.armDark, '#0f172a');
+    drawTaperedSegment(ctx, elbX, elbY, handX, handY, 2.9, 2.5, pal.armLight, '#0f172a');
     drawArticulatedHand(
       ctx,
       handX,
       handY,
       0.2,
-      '#cbd5e1',
-      '#94a3b8',
+      pal.armLight,
+      pal.armDark,
       bladeState === 'unarmed' ? 'open' : 'fist'
     );
   }
@@ -1181,11 +1307,11 @@ function drawKnightFrame(
     fAnkleX,
     fAnkleY,
     fBootAng,
-    '#334155',
-    '#475569',
-    '#94a3b8',
-    '#78350f',
-    '#b45309'
+    pal.frontThigh,
+    pal.frontShin,
+    pal.frontGreave,
+    pal.bootMain,
+    pal.bootLight
   );
 
   // 4. Sculpted Torso, Shoulders, Neck & Helmet
@@ -1194,7 +1320,7 @@ function drawKnightFrame(
   ctx.rotate(torsoLean);
 
   // Sloped armored shoulders / trapezius base
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = pal.shoulder;
   ctx.beginPath();
   ctx.moveTo(-15, -12);
   ctx.quadraticCurveTo(-13, -19, -5, -20);
@@ -1207,18 +1333,18 @@ function drawKnightFrame(
 
   // Cuirass chest plate
   const ag = ctx.createLinearGradient(-13, -18, 13, 15);
-  ag.addColorStop(0, '#f1f5f9');
-  ag.addColorStop(0.55, '#64748b');
-  ag.addColorStop(1, '#334155');
+  ag.addColorStop(0, pal.armor0);
+  ag.addColorStop(0.55, pal.armor1);
+  ag.addColorStop(1, pal.armor2);
   ctx.fillStyle = ag;
   ctx.beginPath();
   ctx.roundRect(-12, -17, 24, 31, 4);
   ctx.fill();
 
-  // Gold belt & sapphire core
-  ctx.fillStyle = '#d97706';
+  // Belt & chest jewel core
+  ctx.fillStyle = pal.belt;
   ctx.fillRect(-12, 8, 24, 5);
-  ctx.fillStyle = '#38bdf8';
+  ctx.fillStyle = pal.gem;
   ctx.beginPath();
   ctx.arc(0, -4, 3.8, 0, Math.PI * 2);
   ctx.fill();
@@ -1228,16 +1354,16 @@ function drawKnightFrame(
   ctx.fillRect(-4.5, -25.5, 9, 7);
   ctx.fillStyle = 'rgba(120, 53, 15, 0.35)';
   ctx.fillRect(-4.5, -25.5, 9, 2.2); // chin shadow on neck
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = pal.armor1;
   ctx.beginPath();
   ctx.roundRect(-7, -20.5, 14, 3.5, 1.5);
   ctx.fill();
 
   // Helmet & Visor
   const hg = ctx.createLinearGradient(-10, -46, 12, -23);
-  hg.addColorStop(0, '#f8fafc');
-  hg.addColorStop(0.6, '#94a3b8');
-  hg.addColorStop(1, '#475569');
+  hg.addColorStop(0, pal.helm0);
+  hg.addColorStop(0.6, pal.helm1);
+  hg.addColorStop(1, pal.helm2);
   ctx.fillStyle = hg;
   ctx.beginPath();
   ctx.roundRect(-10, -45, 20, 21, 5);
@@ -1252,13 +1378,13 @@ function drawKnightFrame(
   // Eye slit
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(-4, -36, 12, 4);
-  ctx.fillStyle = '#38bdf8';
+  ctx.fillStyle = pal.visor;
   ctx.fillRect(3, -35, 4, 2);
 
-  // Flowing crimson plume
+  // Flowing helmet plume
   const plume = ctx.createLinearGradient(-18, -55, 0, -41);
-  plume.addColorStop(0, '#fb7185');
-  plume.addColorStop(1, '#be123c');
+  plume.addColorStop(0, pal.plume0);
+  plume.addColorStop(1, pal.plume1);
   ctx.fillStyle = plume;
   ctx.beginPath();
   ctx.moveTo(-2, -54);
@@ -1266,25 +1392,17 @@ function drawKnightFrame(
   ctx.lineTo(-2, -46);
   ctx.fill();
 
-  // Left Shoulder Pauldron & Shield (carried at hip/arm except when hanging)
-  if (mode !== 'hang' && mode !== 'climb') {
-    const shg = ctx.createLinearGradient(-27, -18, -12, 6);
-    shg.addColorStop(0, '#fde047');
-    shg.addColorStop(0.5, '#d97706');
-    shg.addColorStop(1, '#78350f');
-    ctx.fillStyle = shg;
-    ctx.beginPath();
-    ctx.moveTo(-27, -16);
-    ctx.lineTo(-13, -16);
-    ctx.lineTo(-13, 0);
-    ctx.lineTo(-20, 6);
-    ctx.lineTo(-27, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-  }
+  // Back Shoulder Pauldron (shield itself is drawn dynamically on top by PhaserScene per ShieldStyle)
+  const bpGrad = ctx.createLinearGradient(-17, -20, -7, -9);
+  bpGrad.addColorStop(0, pal.helm0);
+  bpGrad.addColorStop(1, pal.armDark);
+  ctx.fillStyle = bpGrad;
+  ctx.beginPath();
+  ctx.ellipse(-11.5, -14, 5.8, 4.8, -0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = pal.trim;
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
 
   // Hip Scabbard (drawn when sword is owned: empty when drawn, sword hilted when sheathed)
   if (bladeState !== 'unarmed') {
@@ -1314,13 +1432,13 @@ function drawKnightFrame(
 
   // Front Shoulder Pauldron
   const pGrad = ctx.createLinearGradient(7, -20, 17, -9);
-  pGrad.addColorStop(0, '#f8fafc');
-  pGrad.addColorStop(1, '#64748b');
+  pGrad.addColorStop(0, pal.helm0);
+  pGrad.addColorStop(1, pal.armDark);
   ctx.fillStyle = pGrad;
   ctx.beginPath();
   ctx.ellipse(11.5, -14, 6.2, 5.2, 0.25, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#fbbf24';
+  ctx.strokeStyle = pal.trim;
   ctx.lineWidth = 1.1;
   ctx.stroke();
 
@@ -1331,12 +1449,12 @@ function drawKnightFrame(
   const shFrontY = y - 13;
 
   if (mode === 'hang' || mode === 'climb') {
-    const gripY = mode === 'hang' ? y - 55 : frame === 0 ? y - 34 : y - 18;
+    const gripY = mode === 'hang' ? y - 55 : frame === 0 ? y - 34 : frame === 1 ? y - 18 : y - 4;
     const elbX = cx + 14;
     const elbY = (shFrontY + gripY) * 0.52;
-    drawTaperedSegment(ctx, shFrontX, shFrontY, elbX, elbY, 3.8, 3.1, '#94a3b8', '#0f172a');
-    drawTaperedSegment(ctx, elbX, elbY, cx + 8, gripY, 3.0, 2.5, '#cbd5e1', '#0f172a');
-    ctx.fillStyle = '#e2e8f0';
+    drawTaperedSegment(ctx, shFrontX, shFrontY, elbX, elbY, 3.8, 3.1, pal.armDark, '#0f172a');
+    drawTaperedSegment(ctx, elbX, elbY, cx + 8, gripY, 3.0, 2.5, pal.armLight, '#0f172a');
+    ctx.fillStyle = pal.armLight;
     ctx.beginPath();
     ctx.arc(elbX, elbY, 3.3, 0, Math.PI * 2);
     ctx.fill();
@@ -3627,6 +3745,285 @@ function drawCampaignTextures(scene: Phaser.Scene) {
       refresh();
     }
   }
+
+  // 23. Grounded Ambush Props: Old Cement/Grain Sacks, Wall Brick Holes, Sparse Moonlit Barred Window
+  {
+    const { ctx, refresh } = makeCanvas(scene, 'prop_sacks', 72, 52);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(36, 48, 28, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Back sack (dusty cement / grey flour)
+    const sg1 = ctx.createLinearGradient(12, 12, 42, 46);
+    sg1.addColorStop(0, '#94a3b8');
+    sg1.addColorStop(1, '#475569');
+    ctx.fillStyle = sg1;
+    ctx.beginPath();
+    ctx.ellipse(27, 31, 16, 15, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    // Tied neck
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(19, 17);
+    ctx.lineTo(29, 10);
+    ctx.lineTo(31, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(20, 16, 11, 3);
+    // Front grain sack (warm burlap)
+    const sg2 = ctx.createLinearGradient(30, 16, 62, 48);
+    sg2.addColorStop(0, '#d6b888');
+    sg2.addColorStop(0.55, '#a18054');
+    sg2.addColorStop(1, '#57432a');
+    ctx.fillStyle = sg2;
+    ctx.beginPath();
+    ctx.ellipse(46, 33, 17, 14, 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e7d4b3';
+    ctx.beginPath();
+    ctx.moveTo(39, 19);
+    ctx.lineTo(50, 12);
+    ctx.lineTo(52, 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(40, 18, 12, 3);
+    // Cobweb & dust speckles
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(14, 24);
+    ctx.lineTo(30, 32);
+    ctx.moveTo(16, 29);
+    ctx.lineTo(26, 22);
+    ctx.stroke();
+    refresh();
+  }
+
+  {
+    const { ctx, refresh } = makeCanvas(scene, 'prop_sacks_open', 74, 52);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(37, 48, 30, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Slumped torn sacks
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.ellipse(24, 34, 15, 12, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8b6e46';
+    ctx.beginPath();
+    ctx.ellipse(48, 35, 16, 11, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Dark torn burrow tear + spilled grain/cement pile
+    ctx.fillStyle = '#1e1b2e';
+    ctx.beginPath();
+    ctx.ellipse(42, 36, 7, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.ellipse(54, 45, 11, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    refresh();
+  }
+
+  {
+    const { ctx, refresh } = makeCanvas(scene, 'wall_crack_hole', 60, 56);
+    // Chipped masonry recess where a brick fell out
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.moveTo(10, 12);
+    ctx.lineTo(50, 10);
+    ctx.lineTo(54, 46);
+    ctx.lineTo(6, 46);
+    ctx.closePath();
+    ctx.fill();
+    // Dark inner cavity
+    ctx.fillStyle = '#070312';
+    ctx.beginPath();
+    ctx.moveTo(14, 16);
+    ctx.lineTo(46, 15);
+    ctx.lineTo(49, 44);
+    ctx.lineTo(11, 44);
+    ctx.closePath();
+    ctx.fill();
+    // Radiating wall fracture cracks
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(14, 16);
+    ctx.lineTo(4, 6);
+    ctx.moveTo(46, 15);
+    ctx.lineTo(56, 7);
+    ctx.moveTo(48, 34);
+    ctx.lineTo(58, 40);
+    ctx.stroke();
+    // Fallen broken brick chunks below
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(10, 46, 11, 6);
+    ctx.fillRect(36, 47, 13, 5);
+    refresh();
+  }
+
+  {
+    const { ctx, refresh } = makeCanvas(scene, 'secret_moon_window', 66, 86);
+    // Stone arched window frame
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(8, 82);
+    ctx.lineTo(8, 34);
+    ctx.quadraticCurveTo(8, 8, 33, 4);
+    ctx.quadraticCurveTo(58, 8, 58, 34);
+    ctx.lineTo(58, 82);
+    ctx.closePath();
+    ctx.fill();
+    // Deep indigo night sky + soft moonlight glow
+    const sky = ctx.createLinearGradient(0, 10, 0, 76);
+    sky.addColorStop(0, '#0f172a');
+    sky.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = sky;
+    ctx.beginPath();
+    ctx.moveTo(14, 76);
+    ctx.lineTo(14, 34);
+    ctx.quadraticCurveTo(14, 14, 33, 11);
+    ctx.quadraticCurveTo(52, 14, 52, 34);
+    ctx.lineTo(52, 76);
+    ctx.closePath();
+    ctx.fill();
+    // Crescent moon & 2 tiny stars
+    ctx.fillStyle = '#fef9c3';
+    ctx.beginPath();
+    ctx.arc(38, 31, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#151936';
+    ctx.beginPath();
+    ctx.arc(42, 29, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(21, 22, 2, 2);
+    ctx.fillRect(24, 52, 2, 2);
+    // Wrought-iron dungeon bars
+    ctx.fillStyle = '#0f172a';
+    [23, 33, 43].forEach((bx) => ctx.fillRect(bx - 1.5, 12, 3, 64));
+    ctx.fillRect(14, 46, 38, 3.5);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(6, 76, 54, 7);
+    refresh();
+  }
+
+  // 24. Dynamic Shield Sprites (Oak, Sapphire, Mirror Silver, Sultan Aegis)
+  (['oak', 'sapphire', 'silver', 'aegis'] as const).forEach((sStyle) => {
+    const { ctx, refresh } = makeCanvas(scene, `shield_${sStyle}`, 32, 36);
+    if (sStyle === 'silver') {
+      const g = ctx.createRadialGradient(14, 15, 2, 16, 18, 13);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.55, '#cbd5e1');
+      g.addColorStop(1, '#475569');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(16, 18, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(16, 18, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const pal =
+        sStyle === 'oak'
+          ? { c0: '#fde047', c1: '#b45309', c2: '#78350f', rim: '#fef08a', gem: '#fbbf24' }
+          : sStyle === 'sapphire'
+            ? { c0: '#bae6fd', c1: '#0284c7', c2: '#1e3a8a', rim: '#e0f2fe', gem: '#38bdf8' }
+            : { c0: '#fef08a', c1: '#d97706', c2: '#581c87', rim: '#fde047', gem: '#c084fc' };
+      const g = ctx.createLinearGradient(5, 4, 27, 32);
+      g.addColorStop(0, pal.c0);
+      g.addColorStop(0.5, pal.c1);
+      g.addColorStop(1, pal.c2);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(6, 5);
+      ctx.lineTo(26, 5);
+      ctx.lineTo(26, 20);
+      ctx.lineTo(16, 32);
+      ctx.lineTo(6, 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = pal.rim;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = pal.gem;
+      ctx.beginPath();
+      ctx.arc(16, 16, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    refresh();
+  });
+
+  // 25. Magic Card Pickup Icons
+  (['fire_wave', 'frost_nova', 'sand_slow', 'lightning'] as const).forEach((mKind) => {
+    const { ctx, refresh } = makeCanvas(scene, `card_${mKind}`, 32, 40);
+    const pal = {
+      fire_wave: { bg0: '#7f1d1d', bg1: '#f97316', border: '#fde047', sym: '#fef08a' },
+      frost_nova: { bg0: '#0c4a6e', bg1: '#0284c7', border: '#bae6fd', sym: '#e0f2fe' },
+      sand_slow: { bg0: '#451a03', bg1: '#d97706', border: '#fde68a', sym: '#fef3c7' },
+      lightning: { bg0: '#3b0764', bg1: '#7e22ce', border: '#f0abfc', sym: '#fde047' },
+    }[mKind];
+    const g = ctx.createLinearGradient(4, 4, 28, 36);
+    g.addColorStop(0, pal.bg1);
+    g.addColorStop(1, pal.bg0);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(4, 3, 24, 34, 4);
+    ctx.fill();
+    ctx.strokeStyle = pal.border;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = pal.sym;
+    if (mKind === 'fire_wave') {
+      ctx.beginPath();
+      ctx.moveTo(16, 9);
+      ctx.quadraticCurveTo(23, 20, 16, 30);
+      ctx.quadraticCurveTo(9, 20, 16, 9);
+      ctx.fill();
+    } else if (mKind === 'frost_nova') {
+      ctx.strokeStyle = pal.sym;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(16, 10);
+      ctx.lineTo(16, 30);
+      ctx.moveTo(8, 20);
+      ctx.lineTo(24, 20);
+      ctx.moveTo(10, 14);
+      ctx.lineTo(22, 26);
+      ctx.moveTo(22, 14);
+      ctx.lineTo(10, 26);
+      ctx.stroke();
+    } else if (mKind === 'sand_slow') {
+      ctx.beginPath();
+      ctx.moveTo(10, 10);
+      ctx.lineTo(22, 10);
+      ctx.lineTo(16, 20);
+      ctx.lineTo(22, 30);
+      ctx.lineTo(10, 30);
+      ctx.lineTo(16, 20);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(18, 9);
+      ctx.lineTo(10, 21);
+      ctx.lineTo(16, 21);
+      ctx.lineTo(13, 31);
+      ctx.lineTo(23, 18);
+      ctx.lineTo(17, 18);
+      ctx.closePath();
+      ctx.fill();
+    }
+    refresh();
+  });
 }
 
 

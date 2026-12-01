@@ -22,6 +22,7 @@ import {
   GameBanner,
   GameSnapshot,
   Lang,
+  MagicCardKind,
   VirtualInputState,
 } from './game/types';
 
@@ -78,6 +79,13 @@ function makeInitialSnapshot(diff: Difficulty): GameSnapshot {
     bossMaxHp: cfg.bossHp,
     bossPhase: 1,
     deathReason: null,
+    magicCards: { fire_wave: 1, frost_nova: 0, sand_slow: 0, lightning: 0 },
+    equippedOutfit: 'royal',
+    equippedSword: 'royal',
+    equippedShield: 'oak',
+    unlockedOutfits: ['royal'],
+    unlockedSwords: ['royal'],
+    unlockedShields: ['oak'],
   };
 }
 
@@ -194,6 +202,7 @@ export default function App() {
       setCampaignProgress((prev) => {
         const completed = Array.from(new Set([...prev.completedLevels, payload.levelId])).sort((a, b) => a - b);
         const next: CampaignProgress = {
+          ...prev,
           unlockedLevel: Math.min(120, Math.max(prev.unlockedLevel, payload.levelId + 1)),
           completedLevels: completed,
           bonusMaxHp: Math.min(12, prev.bonusMaxHp + payload.bonusMaxHp),
@@ -396,6 +405,7 @@ export default function App() {
         onSnapshot={handleSnapshot}
         onBanner={handleBanner}
         onCampaignLevelClear={handleCampaignLevelClear}
+        onProgressUpdate={setCampaignProgress}
         virtualInputRef={virtualInputRef}
         sceneRef={sceneRef}
         initialDifficulty={difficulty}
@@ -413,6 +423,7 @@ export default function App() {
           onPause={handlePause}
           onToggleSheathe={() => sceneRef.current?.toggleSwordSheathe()}
           onInteractArch={() => sceneRef.current?.interactArchway()}
+          onCastMagic={(kind: MagicCardKind) => sceneRef.current?.castMagicCard(kind)}
         />
       )}
 
@@ -423,6 +434,8 @@ export default function App() {
           hasSword={snapshot.hasSword}
           swordDrawn={snapshot.swordDrawn}
           nearArchway={snapshot.nearArchway}
+          magicCards={snapshot.magicCards}
+          onCastMagic={(kind: MagicCardKind) => sceneRef.current?.castMagicCard(kind)}
           t={t}
         />
       )}
@@ -448,6 +461,7 @@ export default function App() {
         onToggleLang={handleToggleLang}
         onToggleMute={handleToggleMute}
         onCycleTouch={handleCycleTouch}
+        onEquipGear={(category, id) => sceneRef.current?.equipGear(category, id)}
         onWatchStory={() => {
           sceneRef.current?.togglePause();
           setCutsceneChapter(snapshot.campaignChapter);

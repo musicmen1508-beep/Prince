@@ -31,6 +31,21 @@ export type GuardColor = 'turquoise' | 'crimson' | 'obsidian';
 export type BatColor = 'amethyst' | 'violet' | 'obsidian';
 export type GargoyleColor = 'sandstone' | 'jade' | 'obsidian';
 export type CritterKind = 'snake' | 'scorpion' | 'spider' | 'rat';
+export type CritterOrigin = 'sacks' | 'wall_hole';
+
+export type MagicCardKind = 'fire_wave' | 'frost_nova' | 'sand_slow' | 'lightning';
+export type KnightOutfit = 'royal' | 'crimson' | 'emerald' | 'sultan';
+export type SwordStyle = 'royal' | 'scimitar' | 'flame' | 'dawn';
+export type ShieldStyle = 'oak' | 'sapphire' | 'silver' | 'aegis';
+
+export interface SpecialChestSpec {
+  x: number;
+  y: number;
+  kind: 'magic' | 'armory';
+  magicCard?: MagicCardKind;
+  gearCategory?: 'outfit' | 'sword' | 'shield';
+  gearId?: KnightOutfit | SwordStyle | ShieldStyle;
+}
 
 export interface GameBanner {
   id: number;
@@ -46,6 +61,13 @@ export interface CampaignProgress {
   totalCampaignScore: number;
   totalCampaignTimeSec?: number;
   seenChapterIntros?: number[];
+  unlockedOutfits?: KnightOutfit[];
+  unlockedSwords?: SwordStyle[];
+  unlockedShields?: ShieldStyle[];
+  equippedOutfit?: KnightOutfit;
+  equippedSword?: SwordStyle;
+  equippedShield?: ShieldStyle;
+  magicCards?: Record<MagicCardKind, number>;
 }
 
 export interface GameSnapshot {
@@ -99,6 +121,13 @@ export interface GameSnapshot {
   bossMaxHp: number;
   bossPhase: 1 | 2;
   deathReason: 'combat' | 'hazard' | 'abyss' | null;
+  magicCards: Record<MagicCardKind, number>;
+  equippedOutfit: KnightOutfit;
+  equippedSword: SwordStyle;
+  equippedShield: ShieldStyle;
+  unlockedOutfits: KnightOutfit[];
+  unlockedSwords: SwordStyle[];
+  unlockedShields: ShieldStyle[];
 }
 
 export interface VirtualInputState {
